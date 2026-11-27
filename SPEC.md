@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **Draft v0.2, for Daniela's review**. Last updated 2026-11-25.
+Status: **Draft v0.2, for Daniela's review**. Last updated 2026-11-27.
 
 This file is the source of truth for what the app does. Tests are written from it,
 and code is written to pass those tests. When the spec and the code disagree, the
@@ -70,7 +70,7 @@ different movies can share a title.
 
 - If an item has no **Recommended by**, the app asks **at most twice**:
   1. when I save the item, and
-  2. when I mark it done. *(Open question 8.2.)*
+  2. when I mark it done.
 - Each time I can answer or **Skip**. After two skips it never asks again for that
   item. I can still add a recommender any time by editing the item.
 
@@ -182,7 +182,5 @@ These become the first tests. *(Daniela is adding more.)*
 ## 8. Open questions
 
 1. **App display name.** What the app calls itself on screen. Not urgent.
-2. **When is the second nudge?** Draft: when marking done. Alternative: the next
-   time I open the app.
-3. **Where to watch for non-movies.** YouTube videos already have a link; books
+2. **Where to watch for non-movies.** YouTube videos already have a link; books
    need a different source. Deferred.
