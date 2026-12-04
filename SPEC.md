@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **Draft v0.2, for Daniela's review**. Last updated 2026-11-27.
+Status: **Draft v0.3, for Daniela's review**. Last updated 2026-12-04.
 
 This file is the source of truth for what the app does. Tests are written from it,
 and code is written to pass those tests. When the spec and the code disagree, the
@@ -115,37 +115,243 @@ in the browser. Deleting through Claude asks for confirmation, as in the browser
 
 ## 4. Examples (acceptance criteria)
 
-These become the first tests. *(Daniela is adding more.)*
+These become the tests. How to read them:
 
-1. **Add with only a title.** I add "Past Lives" and pick the 2023 match. The app
-   asks who recommended it; I click Skip. "Past Lives (2023)" appears at the
-   **bottom** of To watch / read, type Movie, no recommender.
-2. **Add with a recommender.** I add "Perfect Days", recommended by "Ana". No nudge
-   appears. The item shows "Recommended by Ana".
-3. **Empty title is refused.** I try to save an item with a blank title. It is not
-   saved, and the app tells me a title is needed.
-4. **Reorder.** To watch / read is: A, B, C. I move C up twice. The list is now
-   C, A, B, and it is still C, A, B after I close and reopen the app.
-5. **Mark done.** I mark B done with rating 4 and "would recommend: yes". B
-   disappears from To watch / read and appears at the top of Done with its rating.
-6. **Mark done with no extras.** I mark A done without a date or rating. It moves
-   to Done; the rating shows as blank, not as 0.
-7. **Undo done.** I move B back from Done. It returns to To watch / read.
-8. **Data survives a restart.** I add three items, close the app and reopen it.
-   All three are there, in the same order.
-9. **Delete asks first.** I delete C and cancel: C is still there. I delete C and
-   confirm: C is gone.
-10. **Near-miss title.** I type "Grand Budapest Hotel". The app offers
-    "The Grand Budapest Hotel (2014)". I pick it, and that title is saved.
-11. **Same title, different years.** I type "Little Women". The app shows several
-    matches, including 2019 and 1994. I pick 1994; year 1994 is saved.
-12. **No match.** I type a made-up title. No matches are found. I save it anyway;
-    it is marked "not verified".
-13. **Nudge twice, then stop.** I add an item and skip the nudge. When I mark it
-    done, I'm asked again and skip. The app never asks again for that item.
-14. **Three countries.** For a movie streaming on Netflix in the UK only, the UK
-    shows Netflix, and Spain and Bulgaria each show "not found", each with the
-    date it was checked.
+- Examples are **grouped by rule**, matching section 3.
+- Each has an **ID** (e.g. ORDER-1), so tests and reviews can point to it.
+- Each is written as **Given** (starting state) / **When** (one action) /
+  **Then** (what I see).
+- *(slice N)* says which build slice it belongs to (section 7).
+- ***(proposed)*** means Claude suggested it and Daniela hasn't approved it yet.
+- Each rule should have a normal case, edge cases and, where relevant, a failure
+  case. Questions that came up are in section 8.
+
+*(Daniela is adding more.)*
+
+### ADD: adding items (3.1)
+
+**ADD-1: New items go to the bottom** *(slice 1)*
+- **Given** To watch / read is A, B
+- **When** I add "Past Lives"
+- **Then** the list is A, B, Past Lives
+
+**ADD-2: Type defaults to Movie** *(slice 1)*
+- **Given** I don't choose a type
+- **When** I add "Past Lives"
+- **Then** its type is Movie
+
+**ADD-3: Blank title is refused** *(slice 1)*
+- **Given** the title field is empty
+- **When** I try to save
+- **Then** nothing is saved, and the app says a title is needed
+
+**ADD-4: Title of only spaces is refused** *(slice 1)* ***(proposed)***
+- **Given** the title is just spaces
+- **When** I try to save
+- **Then** nothing is saved, the same as ADD-3
+
+**ADD-5: First item on an empty list** *(slice 1)* ***(proposed)***
+- **Given** To watch / read is empty
+- **When** I add "Past Lives"
+- **Then** it is the only item on the list
+
+### TITLE: title check (3.2)
+
+**TITLE-1: Near-miss title** *(slice 2)*
+- **Given** I'm adding a movie
+- **When** I type "Grand Budapest Hotel"
+- **Then** the app offers "The Grand Budapest Hotel (2014)"
+- **And** when I pick it, that title, year 2014 and its genre are saved
+
+**TITLE-2: Same title, different years** *(slice 2)*
+- **Given** I'm adding a movie
+- **When** I type "Little Women"
+- **Then** the app shows several matches, including 2019 and 1994
+- **And** when I pick 1994, year 1994 is saved
+
+**TITLE-3: No match** *(slice 2)*
+- **Given** I'm adding a movie
+- **When** I type a made-up title and no matches are found
+- **Then** I can save it anyway, and it is marked "not verified"
+
+**TITLE-4: Movie database unreachable** *(slice 2)* ***(proposed)***
+- **Given** the movie database can't be reached (e.g. no internet)
+- **When** I add a movie
+- **Then** the app says it couldn't check the title
+- **And** I can save it, marked "not verified"
+
+### NUDGE: who recommended it? (3.4)
+
+**NUDGE-1: Asked when saving, can skip** *(slice 1)*
+- **Given** I'm adding "Past Lives" with no recommender
+- **When** I save
+- **Then** the app asks "Who recommended this?"
+- **And** when I click Skip, the item is saved with no recommender
+
+**NUDGE-2: No question when I gave a recommender** *(slice 1)*
+- **Given** I'm adding "Perfect Days", recommended by "Ana"
+- **When** I save
+- **Then** no question appears, and the item shows "Recommended by Ana"
+
+**NUDGE-3: Asked again when done, then never again** *(slice 1)*
+- **Given** "Past Lives" has no recommender, and I skipped the question once
+- **When** I mark it done
+- **Then** the app asks once more
+- **And** if I skip again, it never asks about this item again
+
+**NUDGE-4: Answering the second question** *(slice 1)*
+- **Given** "Past Lives" has no recommender, and I skipped the question once
+- **When** I mark it done and answer "Ana"
+- **Then** it is saved as "Recommended by Ana"
+
+**NUDGE-5: Recommender added by editing** *(slice 1)* ***(proposed)***
+- **Given** I skipped the question, then later edited the item to add "Ana"
+- **When** I mark it done
+- **Then** no question appears
+
+### ORDER: my priority (3.5)
+
+**ORDER-1: Move an item up** *(slice 1)*
+- **Given** To watch / read is A, B, C
+- **When** I move C up twice
+- **Then** the list is C, A, B
+- **And** it is still C, A, B after I close and reopen the app
+
+**ORDER-2: Move an item down** *(slice 1)*
+- **Given** To watch / read is A, B, C
+- **When** I move A down once
+- **Then** the list is B, A, C
+
+**ORDER-3: Top item can't go higher** *(slice 1)* ***(proposed)***
+- **Given** To watch / read is A, B, C
+- **When** I try to move A up
+- **Then** nothing changes, and no error appears
+
+**ORDER-4: Done list is newest first** *(slice 1)*
+- **Given** I marked A done yesterday and B done today
+- **When** I look at Done
+- **Then** B is above A
+
+### DONE: marking done (3.3)
+
+**DONE-1: Done with rating** *(slice 1)*
+- **Given** B is on To watch / read
+- **When** I mark B done with rating 4 and "would recommend: yes"
+- **Then** B is no longer on To watch / read
+- **And** B is at the top of Done, showing rating 4 and "would recommend: yes"
+
+**DONE-2: Done with no extras** *(slice 1)*
+- **Given** A is on To watch / read
+- **When** I mark A done without a date, rating or "would recommend"
+- **Then** A moves to Done, and its rating shows as blank, not 0
+
+**DONE-3: Undo done** *(slice 1)*
+- **Given** B is on Done
+- **When** I move B back
+- **Then** B is on To watch / read again *(position: question 8.4)*
+
+**DONE-4: Rating outside 1–5 is refused** *(slice 1)* ***(proposed)***
+- **Given** I'm marking an item done
+- **When** I enter a rating of 0 or 6
+- **Then** it is not saved, and the app says the rating must be 1 to 5
+
+### WATCH: where to watch (3.6)
+
+**WATCH-1: Three countries** *(slice 2)*
+- **Given** a movie is on Netflix in the UK only
+- **When** I look at where to watch it
+- **Then** the UK shows Netflix
+- **And** Spain and Bulgaria each show "not found"
+- **And** each country shows the date it was checked
+
+**WATCH-2: Another country on demand** *(slice 2)*
+- **Given** a movie on my list
+- **When** I ask about France
+- **Then** France's availability is shown, with the date it was checked
+
+**WATCH-3: Refresh** *(slice 2)*
+- **Given** where-to-watch was last checked a week ago
+- **When** I click refresh
+- **Then** the result is looked up again, and the date shows today
+
+**WATCH-4: Refresh fails** *(slice 2)* ***(proposed)***
+- **Given** the movie database can't be reached
+- **When** I click refresh
+- **Then** the previous result stays, still showing its old date
+- **And** the app says the refresh failed
+
+### EDIT: edit and delete (3.7)
+
+**EDIT-1: Edit a field** *(slice 1)*
+- **Given** "Past Lives" has no notes
+- **When** I add the note "Ana says watch it in a cinema"
+- **Then** the note is saved, and the item's "last edited" date updates
+
+**EDIT-2: Delete, then cancel** *(slice 1)*
+- **Given** C is on my list
+- **When** I delete C and click Cancel
+- **Then** C is still there
+
+**EDIT-3: Delete, then confirm** *(slice 1)*
+- **Given** C is on my list
+- **When** I delete C and confirm
+- **Then** C is gone
+
+### DATA: saving and backup (section 6)
+
+**DATA-1: Survives a restart** *(slice 1)*
+- **Given** I added A, B, C
+- **When** I close the app and reopen it
+- **Then** A, B, C are there, in the same order
+
+**DATA-2: Backup after a change** *(slice 1)*
+- **Given** the Google Drive backup folder exists
+- **When** I add an item
+- **Then** a new backup copy appears in that folder
+
+**DATA-3: Only the last 30 backups are kept** *(slice 1)*
+- **Given** the backup folder has 30 copies
+- **When** a new backup is made
+- **Then** the oldest copy is removed, leaving 30
+
+**DATA-4: My list never goes to GitHub** *(slice 1)*
+- **Given** I've added items
+- **When** I look in the project folder
+- **Then** there is no list data in it
+
+**DATA-5: Backup folder missing** *(slice 1)* ***(proposed)***
+- **Given** the Google Drive backup folder doesn't exist
+- **When** I add an item
+- **Then** the item is saved as usual
+- **And** the app shows a warning that the backup failed
+
+### CHAT: through Claude (3.8)
+
+**CHAT-1: Add with an ambiguous title** *(slice 3)* ***(proposed)***
+- **Given** I'm chatting with Claude
+- **When** I say "add Little Women, Ana recommended it"
+- **Then** Claude shows the matches with their years and asks which one I mean
+- **And** when I answer "the 1994 one", it is added at the bottom, recommended by Ana
+
+**CHAT-2: What's next** *(slice 3)* ***(proposed)***
+- **Given** To watch / read is A, B, C
+- **When** I ask Claude "what's next on my list?"
+- **Then** Claude says A
+
+**CHAT-3: Mark done** *(slice 3)* ***(proposed)***
+- **Given** A is on To watch / read
+- **When** I tell Claude "I watched A, 4 stars"
+- **Then** A moves to Done with rating 4
+
+**CHAT-4: Reorder** *(slice 3)* ***(proposed)***
+- **Given** To watch / read is A, B, C
+- **When** I tell Claude "move C to the top"
+- **Then** the list is C, A, B
+
+**CHAT-5: Delete asks first** *(slice 3)* ***(proposed)***
+- **Given** C is on my list
+- **When** I tell Claude "delete C"
+- **Then** Claude asks me to confirm, and C is only deleted after I say yes
 
 ## 5. Not in v1 (later)
 
@@ -175,12 +381,20 @@ These become the first tests. *(Daniela is adding more.)*
 | Slice | What | Done when |
 |---|---|---|
 | 0 | Project setup: TypeScript, linter, test runner, GitHub Actions | `npm test` runs in CI and passes |
-| 1 | Core list in the browser: add, edit, delete, nudge, priority order, done/undo, SQLite, backup | Examples 1–9 and 13 pass (title check stubbed) |
-| 2 | Movie database (TMDB): title check, year, genre, where to watch in 3 countries + on demand | Examples 10–12 and 14 pass |
-| 3 | Chatting with Claude: add, list, mark done, reorder, where to watch | The same examples pass when done through Claude |
+| 1 | Core list in the browser: add, edit, delete, nudge, priority order, done/undo, SQLite, backup | All *(slice 1)* examples pass: ADD, NUDGE, ORDER, DONE, EDIT, DATA |
+| 2 | Movie database (TMDB): title check, year, genre, where to watch in 3 countries + on demand | All *(slice 2)* examples pass: TITLE, WATCH |
+| 3 | Chatting with Claude: add, list, mark done, reorder, where to watch | All *(slice 3)* examples pass: CHAT |
 
 ## 8. Open questions
 
 1. **App display name.** What the app calls itself on screen. Not urgent.
 2. **Where to watch for non-movies.** YouTube videos already have a link; books
    need a different source. Deferred.
+3. **Duplicates.** If I add a movie that's already on To watch / read (or on
+   Done), should the app warn me, refuse, or just add it?
+4. **Undo position.** When an item moves back from Done (DONE-3), does it go to
+   the bottom of To watch / read, or back to where it was?
+5. **Editing a title.** If I change a movie's title, should the title check
+   (3.2) run again?
+6. **Title check for other types.** In v1, books, videos and "other" skip the
+   movie-database check and are saved as typed. Correct?
