@@ -125,6 +125,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**. Countries I've asked about on demand are remembered, with their dates.
 - `REQ-WATCH-5` If nothing is found for a country, the app says so plainly; it never guesses.
 - `REQ-WATCH-6` TMDB's streaming data comes from JustWatch, and the app must **credit JustWatch** on screen.
+- `REQ-WATCH-7` ***(proposed)*** If a **refresh fails**, the previous result stays, still showing its old date, and the app says the refresh failed.
 
 Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms of use must be read before relying on it. **[OPEN Q5]**
 
@@ -272,6 +273,26 @@ These become the tests. How to read them:
 - **When** I paste a note longer than 10,000 characters and click Add
 - **Then** "Past Lives" is added without the note, and the app says notes can be up to 10,000 characters
 
+**ADD-10: The questions come in order** *(slice 2)* ***(proposed)*** · covers `REQ-ADD-5`
+
+- **Given** "Little Women (2019)" is on Done
+- **When** I add "Little Women" with no recommender
+- **Then** the app first asks which match I mean
+- **And** when I pick 2019, it says "Little Women (2019)" is already on Done and asks if I still want to add it
+- **And** when I answer Yes, it asks who recommended it
+
+**ADD-11: Closing the tab before answering** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-6`
+
+- **Given** "Past Lives" is on Done
+- **When** I add "Past Lives", answer Yes to the duplicate question, and close the tab while the app asks who recommended it
+- **Then** when I open the app again, "Past Lives" is only on Done: nothing was added
+
+**ADD-12: Title over the limit** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-3`
+
+- **Given** I'm adding an item
+- **When** I paste a title longer than 300 characters and click Add
+- **Then** nothing is added, and the app says titles can be up to 300 characters
+
 ### TITLE: title check (3.2)
 
 **TITLE-1: Near-miss title** *(slice 2)* · covers `REQ-TITLE-1`, `REQ-TITLE-3`, `REQ-TITLE-5`
@@ -294,7 +315,7 @@ These become the tests. How to read them:
 - **When** I type a made-up title and no matches are found
 - **Then** I can save it anyway, and it is marked "can't find in TMDB"
 
-**TITLE-4: TMDB unreachable** *(slice 2)* · covers `REQ-TITLE-7`
+**TITLE-4: TMDB unreachable** *(slice 2)* · covers `REQ-TITLE-7`, `REQ-TITLE-12`
 
 - **Given** TMDB can't be reached (e.g. no internet)
 - **When** I add a movie
@@ -388,6 +409,19 @@ These become the tests. How to read them:
 - **Then** the app searches TMDB for "Dune" and shows the matches
 - **And** until I pick one, it is marked "not verified, pick a match"
 
+**TITLE-18: The label shows the matches** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-9`
+
+- **Given** "Heat" is marked "not verified, pick a match"
+- **When** I click the label
+- **Then** the app shows the TMDB matches for "Heat", with their years
+- **And** when I pick "Heat (1995)", the label is removed, and year 1995 and its genre are saved, shown "from TMDB"
+
+**TITLE-19: A picked match isn't checked again** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-10`
+
+- **Given** "Heat (1995)" is matched in TMDB
+- **When** I use my list again
+- **Then** the app doesn't search TMDB for "Heat" again, and its year and genre stay as they are
+
 ### NUDGE: who recommended it? (3.4)
 
 **NUDGE-1: Asked when adding, can skip** *(slice 1a)* · covers `REQ-NUDGE-1`, `REQ-NUDGE-2`
@@ -421,6 +455,13 @@ These become the tests. How to read them:
 - **Given** I skipped the question, then later edited the item to add "Anna"
 - **When** I mark it done
 - **Then** no question appears
+
+**NUDGE-6: Answered once, never asked again** *(slice 1a)* ***(proposed)*** · covers `REQ-NUDGE-4`
+
+- **Given** I added "Past Lives" and answered "Anna" when asked who recommended it
+- **And** later I edited the item and cleared the recommender
+- **When** I mark it done
+- **Then** no question appears, and "Past Lives" has no recommender
 
 ### ORDER: my priority (3.5)
 
@@ -510,12 +551,25 @@ These become the tests. How to read them:
 - **When** I click refresh
 - **Then** the result is looked up again, and the date shows today
 
-**WATCH-4: Refresh fails** *(slice 2)* · covers `REQ-WATCH-4`
+**WATCH-4: Refresh fails** *(slice 2)* · covers `REQ-WATCH-4`, `REQ-WATCH-7`
 
 - **Given** TMDB can't be reached
 - **When** I click refresh
 - **Then** the previous result stays, still showing its old date
 - **And** the app says the refresh failed
+
+**WATCH-5: JustWatch is credited** *(slice 2)* ***(proposed)*** · covers `REQ-WATCH-6`
+
+- **Given** "Heat" has where-to-watch results
+- **When** I look at where to watch it
+- **Then** the app credits JustWatch next to the results
+
+**WATCH-6: Streaming and rent/buy are shown apart** *(slice 2)* ***(proposed)*** · covers `REQ-WATCH-2`
+
+- **Given** in the UK, "Heat" is on Netflix and can be rented on Apple TV
+- **When** I look at where to watch it
+- **Then** the UK shows Netflix under streaming, and Apple TV under rent/buy
+- (Cinema waits for Q3.)
 
 ### EDIT: edit and delete (3.7)
 
@@ -664,6 +718,38 @@ These become the tests. How to read them:
 - **Given** in the browser I added Heat, and then Claude changed Heat's note to "Anna's pick"
 - **When** I press Cmd+Z in the browser
 - **Then** Heat stays on my list with Claude's note, and the app says "Can't undo adding Heat: Claude changed it since."
+
+**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-7`
+
+- **Given** in this tab I changed Heat's note 101 times: from "0" to "1", then to "2", and so on up to "101"
+- **When** I press Cmd+Z 100 times
+- **Then** Heat's note is "1"
+- **And** Undo is not offered any more
+
+**EDIT-26: Each tab undoes only its own changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-9`
+
+- **Given** the app is open in two tabs. In tab 1 I changed Heat's note from "Old" to "Ben", then in tab 2 I changed Dune's note from "Short" to "Long"
+- **When** I press Cmd+Z in tab 1
+- **Then** Heat's note is "Old", and Dune's note is still "Long"
+- **And** when I press Cmd+Z in tab 2, Dune's note is "Short"
+
+**EDIT-27: Undoing a move after other items moved** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-6`
+
+- **Given** the app is open in two tabs, and To watch / read is A, B, C, D
+- **When** I move D to the top in tab 1 (D, A, B, C), then move A to the bottom in tab 2 (D, B, C, A), then press Cmd+Z in tab 1
+- **Then** the list is B, C, D, A: D goes back just below C, the item that was above it before
+
+**EDIT-28: Undo says what it undid** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-13`
+
+- **Given** I deleted "Heat"
+- **When** I press Cmd+Z
+- **Then** Heat is back, and the app names the change it undid, e.g. "Undid: deleted Heat"
+
+**EDIT-29: A too-long title edit keeps the old title** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-3`
+
+- **Given** "Heat" is on my list
+- **When** I paste a title longer than 300 characters into its title and leave the field
+- **Then** the title is "Heat" again, and the app says titles can be up to 300 characters
 
 ### DATA: saving and backup (section 6)
 
@@ -863,6 +949,25 @@ These become the tests. How to read them:
 - **Given** To watch / read is A, C, and B is on Done
 - **When** I tell Claude "I didn't actually finish B"
 - **Then** To watch / read is A, C, B
+
+**CHAT-19: Where to watch through Claude** *(slice 3)* ***(proposed)*** · covers `REQ-CHAT-6`
+
+- **Given** where to watch "Heat" was last checked on 1 December
+- **When** I ask Claude "where can I watch Heat?"
+- **Then** Claude gives the saved results, dated 1 December, without looking them up again
+- **And** when I ask "what about France?", and France hasn't been looked up before, Claude looks it up and gives today's date
+
+**CHAT-20: Edit through Claude** *(slice 3)* ***(proposed)*** · covers `REQ-CHAT-7`
+
+- **Given** "Heat" has no note
+- **When** I tell Claude "add a note to Heat: Anna's favourite"
+- **Then** Heat's note is "Anna's favourite"
+
+**CHAT-21: Not answering Claude's questions** *(slice 3)* ***(proposed)*** · covers `REQ-ADD-6`
+
+- **Given** I told Claude "add Little Women", and Claude asked which match I mean
+- **When** I don't answer, and start a new chat
+- **Then** "Little Women" is not on my list
 
 ## 5. Not in v1 (later)
 
