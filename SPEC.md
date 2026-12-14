@@ -22,6 +22,8 @@ Each term below means exactly this everywhere in the spec, the tests and the cod
 | **TMDB** | The Movie Database, the public online database the app uses to check movie titles and find where to watch them (3.2, 3.6). | TMDB |
 | **My list** | Both lists together: To watch / read and Done. | (not shown) |
 | **Use my list** | Read or change my list in any way, in a browser tab or through Claude. Opening the app in a tab counts; a tab left open does nothing on its own. | (not shown) |
+| **Requirement** | Something v1 must do, as written in section 3 (functional requirements). Section 6 adds constraints: limits on how it's built and runs. | (not shown) |
+| **Example** | A concrete Given / When / Then case that shows a requirement (section 4). The examples are the acceptance criteria, and each one becomes a test. | (not shown) |
 
 ## 1. Problem
 
@@ -36,7 +38,7 @@ Just me. One user, no sign-in, no sharing. I use it two ways:
 
 Both work on the same list. I chat with Claude in the Claude desktop app on my laptop, which reaches my list through a small local connector the app provides (an MCP server). Claude on the web or on my phone can't reach it.
 
-## 3. What v1 does
+## 3. Requirements: what v1 does
 
 ### 3.1 Items
 
@@ -129,7 +131,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
   If the item was deleted elsewhere while I'm typing in it, my change is not saved either: the app says "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it." When I leave the field, the item disappears from my tab, and my text stays in a grey box with a **Copy** button until I close the box. (Behind the scenes, every field has a version number that goes up with each change, including an undo, and never goes down (a restore starts afresh, section 6); a change based on an older version of that field is refused.)
 
-  **Changes other than typing** (moving, marking done, moving back, deleting) follow the same rule. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
+  **Changes other than typing** (moving, marking done, moving back, deleting) work the same way. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
 - **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead". Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
 
 ### 3.8 Chatting with Claude
@@ -148,18 +150,18 @@ Through Claude, I can:
 - **undo** Claude's changes in this conversation, one at a time, newest first ("oh no, undo that"), or redo them ("redo that"),
 - **see a filtered list** of things I want to watch or read, on demand, without having to go to the app. I can filter by type, recommender, genre, year, rating, and To watch / read or Done. Filters ignore capitals ("anna" finds "Anna").
 
-Claude changes the list only through these actions, so the same rules apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within a few seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
+Claude changes the list only through these actions, so the same requirements apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within a few seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
 
 ## 4. Examples (acceptance criteria)
 
 These become the tests. How to read them:
 
-- Examples are **grouped by rule**, matching section 3.
+- Examples are **grouped by requirement**, matching section 3.
 - Each has an **ID** (e.g. ORDER-1), so tests and reviews can point to it.
 - Each is written as **Given** (starting state) / **When** (what I do, sometimes in a few steps) / **Then** (what I see).
 - *(slice N)* says which build slice it belongs to (section 7).
 - ***(proposed)*** means Claude suggested it and Daniela hasn't approved it yet.
-- Each rule should have a normal case, edge cases and, where relevant, a failure case. Questions that came up are in section 8.
+- Each requirement should have a normal case, edge cases and, where relevant, a failure case. Questions that came up are in section 8.
 
 ### ADD: adding items (3.1)
 
