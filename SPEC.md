@@ -1,26 +1,40 @@
 # Movies and Books: Spec
 
-Status: **Draft v0.3, for Daniela's review**. Last updated 2026-12-04.
+Status: **Draft v0.4, for Daniela's review**. Last updated 2026-12-14.
 
-This file is the source of truth for what the app does. Tests are written from it,
-and code is written to pass those tests. When the spec and the code disagree, the
-spec wins until the spec is deliberately changed.
+This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed.
+
+## Definitions
+
+Each term below means exactly this everywhere in the spec, the tests and the code. No synonyms. Where the screen uses different words, the definition says which.
+
+| Term | Meaning | On screen |
+| --- | --- | --- |
+| **Item** | One movie, book, video, podcast or other thing on my list. | (not shown) |
+| **Type** | What kind of item it is: Movie (a movie or TV show), Book, Video, Podcast or Other (3.1). | The type's name |
+| **To watch / read** | The list of items I haven't done yet, in my priority order. | To watch / read |
+| **Done** | I've finished the item: watched or read it. The format doesn't matter: watching includes listening, and listening to an audiobook counts as reading. Also the name of the list of done items. | The button says the type's own word: Watched (Movie, Video, Podcast), Read (Book), Done (Other) |
+| **Recommender** | The person or source who recommended the item, e.g. "Anna". | Recommended by Anna |
+| **Nudge** | The app asking "Who recommended this?" when an item has no recommender (3.4). | Who recommended this? |
+| **Slice** | One step of the build: a small, working piece of the app, finished and tested before the next starts (section 7). | (not shown) |
+| **Close the tab** | Close the browser tab the app is shown in. Refreshing the tab counts as closing and reopening it. Chatting with Claude doesn't open or close a tab. | (not shown) |
+| **Stop the app** | Stop the background program that holds my list (section 6). While it's stopped, neither the browser nor Claude can reach the list. It starts again when I log in, or when I start it myself, e.g. after restoring a backup or updating the app. | (not shown) |
+| **TMDB** | The Movie Database, the public online database the app uses to check movie titles and find where to watch them (3.2, 3.6). | TMDB |
+| **My list** | Both lists together: To watch / read and Done. | (not shown) |
+| **Use my list** | Read or change my list in any way, in a browser tab or through Claude. Opening the app in a tab counts; a tab left open does nothing on its own. | (not shown) |
 
 ## 1. Problem
 
-People recommend movies, books and videos to me. I forget what they recommended,
-who recommended it, and where I can watch or read it. I often don't know a movie's
-exact title, and finding out where it is streaming in each country I live in is
-manual work I don't want to do.
+People recommend movies, books and videos to me. I forget what they recommended, who recommended it, and where I can watch or read it. I often don't know a movie's exact title, and finding out where it is streaming in each country I live in is manual work I don't want to do.
 
 ## 2. Who it's for
 
 Just me. One user, no sign-in, no sharing. I use it two ways:
 
 - **In the browser** on my laptop.
-- **By chatting with Claude** ("add the movie Ana recommended", "what's next on my list?").
+- **By chatting with Claude** ("add the movie Anna recommended", "what's next on my list?").
 
-Both work on the same list.
+Both work on the same list. I chat with Claude in the Claude desktop app on my laptop, which reaches my list through a small local connector the app provides (an MCP server). Claude on the web or on my phone can't reach it.
 
 ## 3. What v1 does
 
@@ -29,76 +43,94 @@ Both work on the same list.
 Each item on the list has:
 
 | Field | Who fills it in | Notes |
-|---|---|---|
-| Title | Me, **checked by the app** | **Required.** See 3.2. |
-| Type | Me, default *Movie* | Movie, Book, Video, Other. v1 focuses on movies. |
-| Year | **The app** (movies) | Release year, from the movie database. |
-| Genre | **The app** (movies) | From the movie database. |
-| Recommended by | Me, optional, **nudged** | Free text: "Ana", "a podcast". See 3.4. |
-| Where I heard about it | Me, optional | Free text: "dinner at Ana's", "Guardian review". |
+| --- | --- | --- |
+| Title | Me, **checked by the app (movies)** | **Required.** See 3.2. |
+| Type | Me, default *Movie* | Movie, Book, Video, Podcast, Other. v1 focuses on movies. |
+| Year | **The app** (movies), or me | Release year. The app fills it in for movies matched in TMDB; otherwise I type it. I can always change it (3.2). |
+| Genre | **The app** (movies), or me | The app fills it in for movies matched in TMDB; otherwise I type it. I can always change it (3.2). |
+| Recommender | Me, optional, **nudged** | Free text: "Anna", "Pivot podcast". See 3.4. |
 | Link | Me, optional | e.g. a YouTube or article URL. |
 | Notes | Me, optional | Anything else: why it was recommended, what it's about. |
 | Where to watch | **The app** (movies) | See 3.6. |
-| Date added, date last edited | Automatic | |
+| Date added | Automatic |  |
+
+**Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; for movies matched in TMDB, the year must match too), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I close the tab before answering them all, nothing is added. The same goes for Claude: if I don't answer its questions, nothing is added.
 
 ### 3.2 Title check: "Did you mean…?"
 
-I often don't know a movie's exact title (a missing "The", a misspelling), and
-different movies can share a title.
+I often don't know a movie's exact title (a missing "The", a misspelling), and different movies can share a title.
 
-- When I add a movie, the app **searches the movie database** for what I typed.
-- It shows the **closest matches with their year** (and a poster where available),
-  and I **pick the right one**. Example: "Little Women: 2019 or 1994?"
+- When I add a movie, the app **searches TMDB** for what I typed.
+- **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
+- It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
 - The chosen movie's **official title, year and genre** are saved.
-- If **nothing matches**, I can save it as typed. It is marked **"not verified"**
-  and I can check it again later.
-- The same check happens when I add a movie **by chatting with Claude**: Claude
-  shows me the matches and asks which one I mean.
+- If **nothing matches**, I can save it as typed. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
+- If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**.
+- Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "not verified, pick a match" until I pick one, now or later. The label is a button that shows the matches; Claude can show them too. If it finds none, the movie is marked "can't find in TMDB".
+- **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or ask Claude to check it again.
+- **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable".
+- Every such label says **why** the title isn't verified, never just "not verified".
+- When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
+- The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
+- **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.)
+- Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me.
+- When a movie I typed by hand **gets verified later**:
+  - **Year:** if mine differs from TMDB's, the app tells me TMDB's year and asks. It's replaced only if I agree.
+  - **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
+- **Only movies are checked.** Books, videos, podcasts and other items are saved as typed, with **no label**: the check doesn't apply to them, so nothing failed. (A book database could come in a later slice.)
+- The same check happens when I add a movie **by chatting with Claude**: Claude shows me the matches and asks which one I mean.
 
 ### 3.3 Two lists: "To watch / read" and "Done"
 
 - New items go on the **To watch / read** list.
-- Marking an item **done** moves it to the **Done** list. It is not deleted; it
-  stays as my history.
+- Marking an item **done** moves it to the **Done** list. It is not deleted; it stays as my history.
 - When marking done, I can *optionally* add:
-  - the date I watched or read it,
-  - a rating from 1 to 5,
+  - the date I watched or read it (left blank unless I enter it; the app never fills it in),
+  - a rating from 1 to 5 (whole numbers only),
   - "would recommend": yes or no.
-- I can move an item back from Done to To watch / read (e.g. if I marked it by mistake).
+- I can move a done item back to To watch / read at any time (e.g. if I marked it by mistake last week). It goes to the bottom, and keeps its date, rating and "would recommend" in case I mark it done again. Undo right after marking done is different: it puts the item back exactly where it was (3.7).
 
 ### 3.4 The "who recommended it?" nudge
 
-- If an item has no **Recommended by**, the app asks **at most twice**:
-  1. when I save the item, and
+- If an item has no **recommender**, the app asks **at most twice**:
+  1. when I add the item, and
   2. when I mark it done.
-- Each time I can answer or **Skip**. After two skips it never asks again for that
-  item. I can still add a recommender any time by editing the item.
+- Each time I can answer or **Skip**. After two skips it never asks again for that item. I can add or change the recommender any time by editing the item, for example if I made a mistake.
+- If I answered on the first nudge, it never nudges me again.
 
 ### 3.5 Order: my own priority
 
-- The **To watch / read** list is in **my priority order**: the first item is the
-  one I want to watch or read first.
-- I can move any item **up or down**, and the order is saved.
+- The **To watch / read** list is in **my priority order**: the first item is the one I want to watch or read first.
+- I can move any item on To watch / read **up or down**, or **straight to the top**, and the order is saved.
 - **New items are added at the bottom** and stay there until I move them.
-- The **Done** list is ordered by date done, newest first.
+- The **Done** list is ordered by when I marked each item done, not by the optional date I typed. The most recently done item is at the bottom.
 
 ### 3.6 Where to watch
 
-- For each movie, the app shows **where it's available in my three countries**:
-  **United Kingdom** (home, shown first), **Spain** and **Bulgaria**.
-- For each country: streaming services (e.g. Netflix, Prime Video), rent/buy
-  options, and cinema where that information exists.
+- For each movie, the app shows **where it's available in my three countries**: **United Kingdom** (home, shown first), **Spain** and **Bulgaria**.
+- For each country: streaming services (e.g. Netflix, Prime Video, Apple TV), rent/buy options, and cinema where that information exists.
 - **Any other country on demand:** I pick a country and the app looks it up.
-- Each result shows **when it was last checked**, and I can **refresh** it.
+- The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**. Countries I've asked about on demand are remembered, with their dates.
 - If nothing is found for a country, the app says so plainly; it never guesses.
-- Source: **TMDB** (The Movie Database), a public movie database with an API.
-  Requires a free TMDB account and API key, which Daniela creates. Terms of use
-  to be read before relying on it. Coverage for Bulgaria to be checked early.
+- Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Terms of use to be read before relying on it. Coverage for Bulgaria to be checked early. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen. Also to check early: whether TMDB has cinema listings at all; if not, cinema is dropped from v1.
 
 ### 3.7 Edit and delete
 
-- I can edit any field of any item.
-- I can delete an item. The app asks for confirmation first.
+- I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
+- I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for about 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
+- Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add.
+- A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
+- I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux). Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top). It remembers my last 100 changes. Undo history is cleared when I close the tab; after that, changes are permanent. If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab. Every change can be undone: adding, editing, deleting, reordering, marking done and moving back. While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change. Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8). Undo says what it undid. I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux). Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
+- Any change, made in another tab or through Claude, shows up in every open tab within a few seconds, without reloading. Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved. If something else changes **the same field** I'm typing in:
+  1. **While my cursor is in the field**, my text stays on screen, and a message appears under it naming the field, e.g. "Claude just changed this note. The text you're typing here won't be saved. Copy it now if you want to keep it." (or "This note was just changed in another tab…").
+  2. **When I leave the field** (click elsewhere or press Tab), the field shows the other change, and my text is not saved. My text appears in a grey box under the field with a **Copy** button, until I close the box.
+  3. If I close the tab, my text is gone for good.
+  4. To keep my text, I copy it and paste it into the field: that is a new edit, saved and undoable as usual.
+
+  If the item was deleted elsewhere while I'm typing in it, my change is not saved either: the app says "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it." When I leave the field, the item disappears from my tab, and my text stays in a grey box with a **Copy** button until I close the box. (Behind the scenes, every field has a version number that goes up with each change, including an undo, and never goes down (a restore starts afresh, section 6); a change based on an older version of that field is refused.)
+
+  **Changes other than typing** (moving, marking done, moving back, deleting) follow the same rule. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
+- **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead". Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
 
 ### 3.8 Chatting with Claude
 
@@ -107,11 +139,16 @@ Through Claude, I can:
 - **add** an item (with the title check in 3.2 and the nudge in 3.4),
 - **list** what's on To watch / read or Done,
 - **mark** an item done (with the optional date, rating and "would recommend"),
+- **move back** a done item to To watch / read ("I didn't actually finish Heat"); it goes to the bottom, as in 3.3,
 - **reorder** ("move Past Lives to the top"),
-- **ask where** something is available.
+- **ask where** something is available (Claude gives the saved result with its date, and looks it up again only if I ask, or for a country not looked up before),
+- **edit** an item ("change the title to…"; a title change runs the check in 3.2),
+- **check again** a movie's title against TMDB ("check Hete again"; as in 3.2),
+- **delete** an item (at once, as in 3.7),
+- **undo** Claude's changes in this conversation, one at a time, newest first ("oh no, undo that"), or redo them ("redo that"),
+- **see a filtered list** of things I want to watch or read, on demand, without having to go to the app. I can filter by type, recommender, genre, year, rating, and To watch / read or Done. Filters ignore capitals ("anna" finds "Anna").
 
-Claude changes the list only through these actions, so the same rules apply as
-in the browser. Deleting through Claude asks for confirmation, as in the browser.
+Claude changes the list only through these actions, so the same rules apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within a few seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
 
 ## 4. Examples (acceptance criteria)
 
@@ -119,145 +156,287 @@ These become the tests. How to read them:
 
 - Examples are **grouped by rule**, matching section 3.
 - Each has an **ID** (e.g. ORDER-1), so tests and reviews can point to it.
-- Each is written as **Given** (starting state) / **When** (one action) /
-  **Then** (what I see).
+- Each is written as **Given** (starting state) / **When** (what I do, sometimes in a few steps) / **Then** (what I see).
 - *(slice N)* says which build slice it belongs to (section 7).
 - ***(proposed)*** means Claude suggested it and Daniela hasn't approved it yet.
-- Each rule should have a normal case, edge cases and, where relevant, a failure
-  case. Questions that came up are in section 8.
-
-*(Daniela is adding more.)*
+- Each rule should have a normal case, edge cases and, where relevant, a failure case. Questions that came up are in section 8.
 
 ### ADD: adding items (3.1)
 
-**ADD-1: New items go to the bottom** *(slice 1)*
+**ADD-1: New items go to the bottom** *(slice 1a)*
+
 - **Given** To watch / read is A, B
 - **When** I add "Past Lives"
 - **Then** the list is A, B, Past Lives
 
-**ADD-2: Type defaults to Movie** *(slice 1)*
+**ADD-2: Type defaults to Movie** *(slice 1a)*
+
 - **Given** I don't choose a type
 - **When** I add "Past Lives"
 - **Then** its type is Movie
 
-**ADD-3: Blank title is refused** *(slice 1)*
+**ADD-3: Blank title is refused** *(slice 1a)*
+
 - **Given** the title field is empty
-- **When** I try to save
-- **Then** nothing is saved, and the app says a title is needed
+- **When** I click Add
+- **Then** nothing is added, and the app says a title is needed
 
-**ADD-4: Title of only spaces is refused** *(slice 1)* ***(proposed)***
+**ADD-4: Title of only spaces is refused** *(slice 1a)*
+
 - **Given** the title is just spaces
-- **When** I try to save
-- **Then** nothing is saved, the same as ADD-3
+- **When** I click Add
+- **Then** nothing is added, the same as ADD-3
 
-**ADD-5: First item on an empty list** *(slice 1)* ***(proposed)***
+**ADD-5: First item on an empty list** *(slice 1a)*
+
 - **Given** To watch / read is empty
 - **When** I add "Past Lives"
 - **Then** it is the only item on the list
 
+**ADD-6: Duplicate, then no** *(slice 1a)*
+
+- **Given** "Past Lives" is on To watch / read
+- **When** I add "past lives" and answer No
+- **Then** the app said it's already on To watch / read, and nothing is added
+
+**ADD-7: Duplicate on Done, then yes** *(slice 1a)*
+
+- **Given** "Past Lives" is on Done
+- **When** I add "Past Lives" and answer Yes
+- **Then** the app said it's already on Done, and "Past Lives" is added to the bottom of To watch / read
+
+**ADD-8: Same title, different year is not a duplicate** *(slice 2)*
+
+- **Given** "Little Women (1994)", matched in TMDB, is on To watch / read
+- **When** I add "Little Women" and pick the 2019 match
+- **Then** no duplicate question appears, and "Little Women (2019)" is added
+
+**ADD-9: Notes over the limit are refused** *(slice 1a)*
+
+- **Given** I'm adding "Past Lives"
+- **When** I paste a note longer than 10,000 characters and click Add
+- **Then** "Past Lives" is added without the note, and the app says notes can be up to 10,000 characters
+
 ### TITLE: title check (3.2)
 
 **TITLE-1: Near-miss title** *(slice 2)*
+
 - **Given** I'm adding a movie
 - **When** I type "Grand Budapest Hotel"
 - **Then** the app offers "The Grand Budapest Hotel (2014)"
 - **And** when I pick it, that title, year 2014 and its genre are saved
 
 **TITLE-2: Same title, different years** *(slice 2)*
+
 - **Given** I'm adding a movie
 - **When** I type "Little Women"
 - **Then** the app shows several matches, including 2019 and 1994
 - **And** when I pick 1994, year 1994 is saved
 
 **TITLE-3: No match** *(slice 2)*
+
 - **Given** I'm adding a movie
 - **When** I type a made-up title and no matches are found
-- **Then** I can save it anyway, and it is marked "not verified"
+- **Then** I can save it anyway, and it is marked "can't find in TMDB"
 
-**TITLE-4: Movie database unreachable** *(slice 2)* ***(proposed)***
-- **Given** the movie database can't be reached (e.g. no internet)
+**TITLE-4: TMDB unreachable** *(slice 2)*
+
+- **Given** TMDB can't be reached (e.g. no internet)
 - **When** I add a movie
 - **Then** the app says it couldn't check the title
-- **And** I can save it, marked "not verified"
+- **And** I can save it, marked "not verified, TMDB unreachable"
+
+**TITLE-5: No match, year and genre typed by me** *(slice 2)*
+
+- **Given** I'm adding a movie and TMDB finds no match
+- **When** I add it with year 2021 and genre "Drama" typed myself
+- **Then** it is marked "can't find in TMDB"
+- **And** year and genre show "typed by me", and where to watch shows "unknown"
+
+**TITLE-6: Changing the title runs the check again** *(slice 2)*
+
+- **Given** "Grand Budapest" is saved, marked "can't find in TMDB"
+- **When** I change its title to "Grand Budapest Hotel"
+- **Then** the app offers "The Grand Budapest Hotel (2014)"
+- **And** when I pick it, the label is removed
+
+**TITLE-7: My year differs from TMDB's** *(slice 2)*
+
+- **Given** I typed year 2015 for an unverified movie
+- **When** it is verified as "The Grand Budapest Hotel (2014)"
+- **Then** the app says TMDB has 2014 and asks whether to replace my 2015
+- **And** when I agree, the year is 2014, shown "from TMDB"; if I decline, it stays 2015, shown "typed by me"
+
+**TITLE-8: My genre differs from TMDB's** *(slice 2)*
+
+- **Given** I typed genre "Adventure" for an unverified movie
+- **When** it is verified, and TMDB's genre is "Comedy"
+- **Then** my genre stays "Adventure", shown "typed by me"
+- **And** the app shows "TMDB calls this Comedy", with an option to use it
+
+**TITLE-9: Books aren't checked** *(slice 2)*
+
+- **Given** I'm adding the book "Piranesi"
+- **When** I click Add
+- **Then** no title check happens, and no verification label is shown
+
+**TITLE-10: Unreachable movie is checked again automatically** *(slice 2)*
+
+- **Given** "Heat" is on my list, marked "not verified, TMDB unreachable"
+- **And** TMDB can be reached now
+- **When** I use my list (in the browser or through Claude)
+- **Then** the app checks "Heat" again without my asking
+- **And** if TMDB finds matches, even just one, the label becomes "not verified, pick a match", and nothing else changes until I pick
+
+**TITLE-11: No match is not checked again automatically** *(slice 2)*
+
+- **Given** "Hete" is on my list, marked "can't find in TMDB"
+- **When** I use my list again
+- **Then** the app doesn't check it again, and the label stays
+
+**TITLE-12: A TV show is found too** *(slice 2)*
+
+- **Given** I'm adding a movie
+- **When** I type "Dark"
+- **Then** the matches include "Dark (2017, TV show)"
+- **And** when I pick it, its year is saved as 2017
+
+**TITLE-13: None of the matches is right** *(slice 2)*
+
+- **Given** I'm adding a movie, I type "Heat", and TMDB shows matches
+- **When** I choose "None of these"
+- **Then** "Heat" is saved as I typed it, marked "can't find in TMDB"
+
+**TITLE-14: Movies from slice 1 are checked** *(slice 2)*
+
+- **Given** "Heat" was added in slice 1 and is marked "not checked yet"
+- **And** TMDB can be reached
+- **When** I use my list
+- **Then** the app checks "Heat", and the label becomes "not verified, pick a match" (or "can't find in TMDB" if there is no match)
+
+**TITLE-15: Renamed to a title with no match** *(slice 2)*
+
+- **Given** "Heat" is matched in TMDB, with year 1995 and genre "Crime" from TMDB
+- **When** I change its title to "Heet" and TMDB finds no match
+- **Then** it is marked "can't find in TMDB", year and genre are blank, and where to watch shows "unknown"
+
+**TITLE-16: Type changed from Movie to Book** *(slice 2)*
+
+- **Given** "Dune" is a movie matched in TMDB, with my note "Anna's favourite"
+- **When** I change its type to Book
+- **Then** the TMDB year, genre and where to watch are gone, no label is shown, and my note stays
+
+**TITLE-17: Type changed to Movie** *(slice 2)*
+
+- **Given** "Dune" is on my list as a Book
+- **When** I change its type to Movie
+- **Then** the app searches TMDB for "Dune" and shows the matches
+- **And** until I pick one, it is marked "not verified, pick a match"
 
 ### NUDGE: who recommended it? (3.4)
 
-**NUDGE-1: Asked when saving, can skip** *(slice 1)*
+**NUDGE-1: Asked when adding, can skip** *(slice 1a)*
+
 - **Given** I'm adding "Past Lives" with no recommender
-- **When** I save
+- **When** I click Add
 - **Then** the app asks "Who recommended this?"
-- **And** when I click Skip, the item is saved with no recommender
+- **And** when I click Skip, the item is saved with no recommender. The app will ask once more, when I mark it done
 
-**NUDGE-2: No question when I gave a recommender** *(slice 1)*
-- **Given** I'm adding "Perfect Days", recommended by "Ana"
-- **When** I save
-- **Then** no question appears, and the item shows "Recommended by Ana"
+**NUDGE-2: No question when I gave a recommender** *(slice 1a)*
 
-**NUDGE-3: Asked again when done, then never again** *(slice 1)*
+- **Given** I'm adding "Perfect Days", recommended by "Anna"
+- **When** I click Add
+- **Then** no question appears, and the item shows "Recommended by Anna"
+
+**NUDGE-3: Asked again when done, then never again** *(slice 1a)*
+
 - **Given** "Past Lives" has no recommender, and I skipped the question once
 - **When** I mark it done
 - **Then** the app asks once more
 - **And** if I skip again, it never asks about this item again
 
-**NUDGE-4: Answering the second question** *(slice 1)*
-- **Given** "Past Lives" has no recommender, and I skipped the question once
-- **When** I mark it done and answer "Ana"
-- **Then** it is saved as "Recommended by Ana"
+**NUDGE-4: Answering the second question** *(slice 1a)*
 
-**NUDGE-5: Recommender added by editing** *(slice 1)* ***(proposed)***
-- **Given** I skipped the question, then later edited the item to add "Ana"
+- **Given** "Past Lives" has no recommender, and I skipped the question once
+- **When** I mark it done and answer "Anna"
+- **Then** it is saved as "Recommended by Anna"
+
+**NUDGE-5: Recommender added by editing** *(slice 1a)*
+
+- **Given** I skipped the question, then later edited the item to add "Anna"
 - **When** I mark it done
 - **Then** no question appears
 
 ### ORDER: my priority (3.5)
 
-**ORDER-1: Move an item up** *(slice 1)*
+**ORDER-1: Move an item up** *(slice 1a)*
+
 - **Given** To watch / read is A, B, C
 - **When** I move C up twice
 - **Then** the list is C, A, B
-- **And** it is still C, A, B after I close and reopen the app
+- **And** it is still C, A, B after I stop and start the app
 
-**ORDER-2: Move an item down** *(slice 1)*
+**ORDER-2: Move an item down** *(slice 1a)*
+
 - **Given** To watch / read is A, B, C
 - **When** I move A down once
 - **Then** the list is B, A, C
 
-**ORDER-3: Top item can't go higher** *(slice 1)* ***(proposed)***
+**ORDER-3: Top item can't go higher** *(slice 1a)*
+
 - **Given** To watch / read is A, B, C
 - **When** I try to move A up
 - **Then** nothing changes, and no error appears
 
-**ORDER-4: Done list is newest first** *(slice 1)*
+**ORDER-4: Done list is newest at the bottom** *(slice 1a)*
+
 - **Given** I marked A done yesterday and B done today
 - **When** I look at Done
-- **Then** B is above A
+- **Then** B is below A
+
+**ORDER-5: Bottom item can't go lower** *(slice 1a)*
+
+- **Given** To watch / read is A, B, C
+- **When** I try to move C down
+- **Then** nothing changes, and no error appears
 
 ### DONE: marking done (3.3)
 
-**DONE-1: Done with rating** *(slice 1)*
+**DONE-1: Done with rating** *(slice 1a)*
+
 - **Given** B is on To watch / read
 - **When** I mark B done with rating 4 and "would recommend: yes"
 - **Then** B is no longer on To watch / read
-- **And** B is at the top of Done, showing rating 4 and "would recommend: yes"
+- **And** B is on Done, showing rating 4 and "would recommend: yes"
 
-**DONE-2: Done with no extras** *(slice 1)*
+**DONE-2: Done with no extras** *(slice 1a)*
+
 - **Given** A is on To watch / read
 - **When** I mark A done without a date, rating or "would recommend"
-- **Then** A moves to Done, and its rating shows as blank, not 0
+- **Then** A moves to Done, and date, rating and "would recommend" all show as blank
 
-**DONE-3: Undo done** *(slice 1)*
-- **Given** B is on Done
-- **When** I move B back
-- **Then** B is on To watch / read again *(position: question 8.4)*
+**DONE-3: Move back to To watch / read** *(slice 1a)*
 
-**DONE-4: Rating outside 1–5 is refused** *(slice 1)* ***(proposed)***
+- **Given** To watch / read is A, C, and B is on Done
+- **When** I move B back to To watch / read
+- **Then** To watch / read is A, C, B: a moved-back item goes to the bottom, like a new one
+
+**DONE-4: Rating outside 1–5 is refused** *(slice 1a)*
+
 - **Given** I'm marking an item done
-- **When** I enter a rating of 0 or 6
-- **Then** it is not saved, and the app says the rating must be 1 to 5
+- **When** I enter a rating of 0 or 6 and finish marking it done
+- **Then** the item is marked done without a rating, and the app says the rating must be 1 to 5
+
+**DONE-5: Undo right after marking done** *(slice 1b)*
+
+- **Given** To watch / read is A, B, C
+- **When** I mark B done, then click Undo (or press Cmd+Z)
+- **Then** To watch / read is A, B, C again, and B is not on Done
 
 ### WATCH: where to watch (3.6)
 
 **WATCH-1: Three countries** *(slice 2)*
+
 - **Given** a movie is on Netflix in the UK only
 - **When** I look at where to watch it
 - **Then** the UK shows Netflix
@@ -265,136 +444,424 @@ These become the tests. How to read them:
 - **And** each country shows the date it was checked
 
 **WATCH-2: Another country on demand** *(slice 2)*
+
 - **Given** a movie on my list
 - **When** I ask about France
 - **Then** France's availability is shown, with the date it was checked
 
 **WATCH-3: Refresh** *(slice 2)*
+
 - **Given** where-to-watch was last checked a week ago
 - **When** I click refresh
 - **Then** the result is looked up again, and the date shows today
 
-**WATCH-4: Refresh fails** *(slice 2)* ***(proposed)***
-- **Given** the movie database can't be reached
+**WATCH-4: Refresh fails** *(slice 2)*
+
+- **Given** TMDB can't be reached
 - **When** I click refresh
 - **Then** the previous result stays, still showing its old date
 - **And** the app says the refresh failed
 
 ### EDIT: edit and delete (3.7)
 
-**EDIT-1: Edit a field** *(slice 1)*
+**EDIT-1: Edit a field** *(slice 1a)*
+
 - **Given** "Past Lives" has no notes
-- **When** I add the note "Ana says watch it in a cinema"
-- **Then** the note is saved, and the item's "last edited" date updates
+- **When** I add the note "Anna says watch it in a cinema"
+- **Then** the note is saved
 
-**EDIT-2: Delete, then cancel** *(slice 1)*
-- **Given** C is on my list
-- **When** I delete C and click Cancel
-- **Then** C is still there
+**EDIT-2: Delete, then undo** *(slice 1b)*
 
-**EDIT-3: Delete, then confirm** *(slice 1)*
+- **Given** To watch / read is A, B, C
+- **When** I delete B, then click Undo (or press Cmd+Z)
+- **Then** the list is A, B, C again
+
+**EDIT-3: Delete happens at once** *(slice 1b)*
+
 - **Given** C is on my list
-- **When** I delete C and confirm
-- **Then** C is gone
+- **When** I delete C
+- **Then** C is gone at once, with no confirmation, and the app shows "Deleted C · Undo"
+
+**EDIT-4: Undo ends when the tab closes** *(slice 1b)*
+
+- **Given** I deleted C
+- **When** I close the tab and open the app again
+- **Then** C is still gone, and Undo is not offered
+
+**EDIT-5: Undo a reorder** *(slice 1b)*
+
+- **Given** To watch / read is A, B, C
+- **When** I move C to the top, then click Undo (or press Cmd+Z)
+- **Then** the list is A, B, C again
+
+**EDIT-6: Undo an add** *(slice 1b)*
+
+- **Given** To watch / read is A, B
+- **When** I add C, then click Undo (or press Cmd+Z)
+- **Then** the list is A, B again
+
+**EDIT-7: Undo a text edit** *(slice 1b)*
+
+- **Given** "Past Lives" has the note "watch it in a cinema"
+- **When** I change the note to "skip it", leave the field, then click Undo
+- **Then** the note is "watch it in a cinema" again
+
+**EDIT-8: Redo** *(slice 1b)*
+
+- **Given** To watch / read is A, B, C
+- **When** I delete B, click Undo, then click Redo (or press Cmd+Shift+Z)
+- **Then** the list is A, C
+
+**EDIT-9: A new change clears redo** *(slice 1b)*
+
+- **Given** I deleted B and then undid it
+- **When** I move C to the top
+- **Then** Redo is not offered, and B stays on the list
+
+**EDIT-10: Undo in the browser after a change through Claude** *(slice 3)*
+
+- **Given** To watch / read was A, B, C, and I told Claude "move C to the top"
+- **When** I click Undo in the browser
+- **Then** nothing changes: C stays at the top, because browser undo only covers browser changes
+
+**EDIT-11: Another tab updates on its own** *(slice 1b)*
+
+- **Given** the app is open in two tabs, and To watch / read is A, B, C
+- **When** I delete B in tab 1
+- **Then** within a few seconds tab 2 shows A, C, without me reloading
+
+**EDIT-12** *(removed: its case is now covered by EDIT-22)*
+
+**EDIT-13: Editing an item deleted in another tab** *(slice 1b)*
+
+- **Given** the app is open in two tabs, and To watch / read is A, B, C
+- **When** I delete B in tab 1, and before tab 2 updates, I change B's note in tab 2
+- **Then** while I'm typing, tab 2 says "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it."
+- **And** when I leave the field, B disappears from tab 2, and my note text is shown in a grey box with a Copy button
+
+**EDIT-14: Clearing an item's title** *(slice 1a)*
+
+- **Given** "Heat" is on my list
+- **When** I delete all the text in its title and leave the field
+- **Then** the title is "Heat" again, and the app says a title is needed
+
+**EDIT-15: Undo two edits in a row** *(slice 1b)*
+
+- **Given** Heat's note was "Old", and in the browser I changed it to "Ben" and then to "Anna"
+- **When** I press Cmd+Z
+- **Then** Heat's note is "Ben"
+- **And** when I press Cmd+Z again, it is "Old"
+
+**EDIT-16: Undo after Claude changed a different item** *(slice 3)*
+
+- **Given** in the browser I changed Heat's note from "Old" to "Ben", and then Claude changed Dune's note
+- **When** I press Cmd+Z in the browser
+- **Then** Heat's note is "Old", and Dune keeps Claude's note
+
+**EDIT-17: Undo after Claude changed the same item** *(slice 3)*
+
+- **Given** in the browser I changed Dune's note from "Short" to "Long", then Heat's note from "Old" to "Ben", and then Claude changed Heat's note to "Anna"
+- **When** I press Cmd+Z in the browser
+- **Then** Heat's note is still "Anna", and the app says "Can't undo your edit to Heat: Claude changed it since", with a button "Undo my earlier edit to Dune instead"
+- **And** when I press Cmd+Z again, nothing changes and the same message shows
+- **And** when I click the button, Dune's note is "Short", and Heat's note is still "Anna"
+
+**EDIT-18: Undo before the browser shows Claude's change** *(slice 3)*
+
+- **Given** in the browser I changed Heat's note from "Old" to "Ben", then Claude changed it to "Anna", and the browser still shows "Ben"
+- **When** I press Cmd+Z in the browser
+- **Then** the browser shows "Anna", and the app says "Can't undo your edit to Heat: Claude changed it since"
+
+**EDIT-19: Changes to different fields are both saved** *(slice 3)*
+
+- **Given** I'm typing "Anna loved it" in Heat's note in the browser
+- **When** Claude changes Heat's genre to "Thriller", and then I leave the field
+- **Then** Heat's note is "Anna loved it" and its genre is "Thriller", with no message
+
+**EDIT-20: Another tab changes the field I'm typing in** *(slice 1b)*
+
+- **Given** the app is open in two tabs, Heat's note is "Old", and I'm typing "Anna loved it" in Heat's note in tab 2
+- **When** I change Heat's note to "Ben's pick" in tab 1, and then leave the field in tab 2
+- **Then** while I was typing in tab 2, the app said "This note was just changed in another tab. The text you're typing here won't be saved. Copy it now if you want to keep it."
+- **And** after I leave the field, tab 2 shows the note "Ben's pick", and "Anna loved it" is shown in a grey box with a Copy button
+
+**EDIT-21: Undo works when Claude changed a different field** *(slice 3)*
+
+- **Given** in the browser I changed Heat's note from "Old" to "Ben", and then Claude changed Heat's genre to "Thriller"
+- **When** I press Cmd+Z in the browser
+- **Then** Heat's note is "Old", and its genre stays "Thriller"
+
+**EDIT-22: Claude changes the field I'm typing in** *(slice 3)*
+
+- **Given** Heat's note is "Old", and I'm typing "Anna loved it" in Heat's note in the browser
+- **When** Claude changes Heat's note to "Ben's pick", and then I leave the field
+- **Then** while I was typing, the app said "Claude just changed this note. The text you're typing here won't be saved. Copy it now if you want to keep it."
+- **And** after I leave the field, the note is "Ben's pick", and "Anna loved it" is shown in a grey box with a Copy button
+
+**EDIT-23: Moving an item that changed elsewhere** *(slice 3)*
+
+- **Given** the browser shows Heat on To watch / read, and Claude has just marked Heat done, but the browser hasn't updated yet
+- **When** I move Heat up in the browser
+- **Then** nothing moves, the browser shows Heat on Done, and the app says "Heat was changed elsewhere. Here's the latest."
+
+**EDIT-24: Undo an add after Claude changed the item** *(slice 3)*
+
+- **Given** in the browser I added Heat, and then Claude changed Heat's note to "Anna's pick"
+- **When** I press Cmd+Z in the browser
+- **Then** Heat stays on my list with Claude's note, and the app says "Can't undo adding Heat: Claude changed it since."
 
 ### DATA: saving and backup (section 6)
 
-**DATA-1: Survives a restart** *(slice 1)*
+**DATA-1: Survives a restart** *(slice 1a)*
+
 - **Given** I added A, B, C
-- **When** I close the app and reopen it
+- **When** I stop the app and start it again
 - **Then** A, B, C are there, in the same order
 
-**DATA-2: Backup after a change** *(slice 1)*
+**DATA-2: One backup a day** *(slice 1b)*
+
 - **Given** the Google Drive backup folder exists
-- **When** I add an item
+- **When** I use my list for the first time today, in the browser or through Claude
 - **Then** a new backup copy appears in that folder
+- **And** using my list again later today makes no new copy
 
-**DATA-3: Only the last 30 backups are kept** *(slice 1)*
-- **Given** the backup folder has 30 copies
+**DATA-3: Only the last 10 backups are kept** *(slice 1b)*
+
+- **Given** the backup folder has 10 copies
 - **When** a new backup is made
-- **Then** the oldest copy is removed, leaving 30
+- **Then** the oldest copy is removed, leaving 10
 
-**DATA-4: My list never goes to GitHub** *(slice 1)*
+**DATA-4: My list never goes to GitHub** *(slice 1a)*
+
 - **Given** I've added items
 - **When** I look in the project folder
 - **Then** there is no list data in it
 
-**DATA-5: Backup folder missing** *(slice 1)* ***(proposed)***
-- **Given** the Google Drive backup folder doesn't exist
-- **When** I add an item
-- **Then** the item is saved as usual
-- **And** the app shows a warning that the backup failed
+**DATA-5: Missing backup folder is created** *(slice 1b)*
+
+- **Given** Google Drive is available, but the backup folder in it doesn't exist
+- **When** the daily backup runs
+- **Then** the app creates the folder and saves the copy in it
+- **And** no warning appears
+
+**DATA-6: Google Drive unavailable** *(slice 1b)*
+
+- **Given** Google Drive can't be reached (e.g. the Drive app isn't running, so its folder is missing)
+- **When** the daily backup runs
+- **Then** the app works as usual
+- **And** the backup is saved in a folder on my laptop, and the app warns "Backed up on this laptop only" and says why
+
+**DATA-7: Disk full** *(slice 1a)*
+
+- **Given** the laptop's disk is full
+- **When** I add or change an item
+- **Then** the app says it couldn't save because the disk is full
+- **And** everything saved before is still there
+
+**DATA-8: Google Drive comes back** *(slice 1b)*
+
+- **Given** today's backup was saved on my laptop only, because Google Drive wasn't available
+- **And** Google Drive is available now
+- **When** I use my list again today
+- **Then** a backup copy appears in the Google Drive backup folder, and no warning appears
+
+**DATA-9: Restore a backup** *(slice 1b)*
+
+- **Given** the list is A, B, C, and yesterday's backup has A, B
+- **When** I stop the app, run the restore command and pick yesterday's backup
+- **Then** after I start the app, the list is A, B
+- **And** the replaced database file is kept, renamed
+
+**DATA-10: Only this laptop can reach the app** *(slice 1b)*
+
+- **Given** the app is running on my laptop
+- **When** another device on the same Wi-Fi tries to open it
+- **Then** it can't connect
+
+**DATA-11: Other websites can't change my list** *(slice 1b)*
+
+- **Given** the app is running, and another website is open in my browser
+- **When** that website tries to send a change to the app
+- **Then** the app refuses it, and my list doesn't change
+
+**DATA-12: The TMDB key never goes to GitHub** *(slice 2)*
+
+- **Given** I've set up my TMDB key
+- **When** I look at what is in the GitHub repository
+- **Then** the key is not there
+
+**DATA-13: The app starts on its own** *(slice 1b)*
+
+- **Given** my list has A, B, C
+- **When** I restart the laptop, log in and open the app from my bookmark
+- **Then** the app opens and shows A, B, C, without me starting anything
 
 ### CHAT: through Claude (3.8)
 
-**CHAT-1: Add with an ambiguous title** *(slice 3)* ***(proposed)***
-- **Given** I'm chatting with Claude
-- **When** I say "add Little Women, Ana recommended it"
-- **Then** Claude shows the matches with their years and asks which one I mean
-- **And** when I answer "the 1994 one", it is added at the bottom, recommended by Ana
+**CHAT-1: Add with an ambiguous title** *(slice 3)*
 
-**CHAT-2: What's next** *(slice 3)* ***(proposed)***
+- **Given** I'm chatting with Claude
+- **When** I say "add Little Women, Anna recommended it"
+- **Then** Claude shows the matches with their years and asks which one I mean
+- **And** when I answer "the 1994 one", it is added at the bottom, recommended by Anna
+
+**CHAT-2: What's next** *(slice 3)*
+
 - **Given** To watch / read is A, B, C
 - **When** I ask Claude "what's next on my list?"
 - **Then** Claude says A
 
-**CHAT-3: Mark done** *(slice 3)* ***(proposed)***
+**CHAT-3: Mark done** *(slice 3)*
+
 - **Given** A is on To watch / read
 - **When** I tell Claude "I watched A, 4 stars"
 - **Then** A moves to Done with rating 4
 
-**CHAT-4: Reorder** *(slice 3)* ***(proposed)***
+**CHAT-4: Reorder** *(slice 3)*
+
 - **Given** To watch / read is A, B, C
 - **When** I tell Claude "move C to the top"
 - **Then** the list is C, A, B
 
-**CHAT-5: Delete asks first** *(slice 3)* ***(proposed)***
+**CHAT-5: Delete through Claude happens at once** *(slice 3)*
+
 - **Given** C is on my list
 - **When** I tell Claude "delete C"
-- **Then** Claude asks me to confirm, and C is only deleted after I say yes
+- **Then** C is deleted at once, with no confirmation question and no reminder about undo
+
+**CHAT-6: Undo a reorder through Claude** *(slice 3)*
+
+- **Given** To watch / read was A, B, C, and I told Claude "move C to the top"
+- **When** I tell Claude "oh no, undo that"
+- **Then** the list is A, B, C again
+
+**CHAT-7: Undelete through Claude** *(slice 3)*
+
+- **Given** To watch / read was A, B, C, and I told Claude "delete B"
+- **When** I tell Claude "no, don't delete it" (or "undelete B")
+- **Then** the list is A, B, C again
+
+**CHAT-8: Filtered list through Claude** *(slice 3)*
+
+- **Given** Anna recommended A and C, and Ben recommended B
+- **When** I ask Claude "what did Anna recommend?"
+- **Then** Claude shows A and C, and not B
+
+**CHAT-9: Browser shows Claude's changes** *(slice 3)*
+
+- **Given** the app is open in a browser tab, showing To watch / read as A, B
+- **When** I tell Claude "add Past Lives"
+- **Then** within a few seconds the browser shows A, B, Past Lives, without me reloading
+
+**CHAT-10: Works with no tab open** *(slice 3)*
+
+- **Given** no browser tab with the app is open
+- **When** I tell Claude "add Past Lives"
+- **Then** it is added, and it's there when I next open the app in the browser
+
+**CHAT-11: Claude's undo ends with the conversation** *(slice 3)*
+
+- **Given** I told Claude "delete B", then started a new chat
+- **When** I tell Claude "undo that"
+- **Then** Claude says it can't undo changes from an earlier conversation, and B stays deleted
+
+**CHAT-12: Redo through Claude** *(slice 3)*
+
+- **Given** To watch / read was A, B, C, I told Claude "delete B", then "oh no, undo that"
+- **When** I tell Claude "redo that"
+- **Then** B is deleted again, and the list is A, C
+
+**CHAT-13: Claude sees browser changes** *(slice 3)*
+
+- **Given** Claude showed me To watch / read as A, B, C, and then I deleted B in the browser
+- **When** I ask Claude "what's on my list?"
+- **Then** Claude says A, C
+
+**CHAT-14: Claude won't undo over a browser change** *(slice 3)*
+
+- **Given** I told Claude "move C to the top", then deleted C in the browser
+- **When** I tell Claude "undo that"
+- **Then** Claude says C has changed since, and does nothing: C stays deleted
+
+**CHAT-15: Duplicate check uses the latest list** *(slice 3)*
+
+- **Given** Claude told me "Past Lives" isn't on my list, and then I added it in the browser
+- **When** I tell Claude "add Past Lives"
+- **Then** Claude says it's already on To watch / read and asks if I still want to add it
+
+**CHAT-16: The nudge through Claude** *(slice 3)*
+
+- **Given** I told Claude "add the book Piranesi", without saying who recommended it
+- **When** Claude asks "Who recommended this?" and I say "skip"
+- **Then** Piranesi is added with no recommender
+- **And** when I later tell Claude "I read Piranesi", Claude asks once more
+- **And** if I answer "Anna", Piranesi is on Done, recommended by Anna
+
+**CHAT-17: Check a title again through Claude** *(slice 3)*
+
+- **Given** "Hete" is on my list, marked "can't find in TMDB"
+- **When** I ask Claude to check it again
+- **Then** the check runs, as when I change the title (TITLE-6)
+
+**CHAT-18: Move back through Claude** *(slice 3)*
+
+- **Given** To watch / read is A, C, and B is on Done
+- **When** I tell Claude "I didn't actually finish B"
+- **Then** To watch / read is A, C, B
 
 ## 5. Not in v1 (later)
 
-- **Phone access.** Needs the app hosted online plus sign-in, a real step up in
-  security work. (Chatting with Claude from the phone depends on this too.)
-- **Books and videos beyond the Type field.** e.g. title check and where to buy
-  or borrow a book.
-- **Search and filters**, e.g. "everything Ana recommended". Partly covered by
-  asking Claude.
+- **Phone access.** Needs the app hosted online plus sign-in, a real step up in security work. (Chatting with Claude from the phone depends on this too.)
+- **Version history.** No Google Docs-style history of past versions; undo only works until the tab closes (3.7). Probably overkill, maybe never.
+- **Lookups for books, videos and podcasts.** In v1 only movies are checked against TMDB (3.2); everything else is saved as typed. Later, for example: check book titles against a book database, and show where to buy or borrow a book.
+- **Original title.** For movies not in English, also show the original title in its original language (TMDB already has it). Maybe a later slice, or v2.
+- **Search and filters in the browser**, e.g. "everything Anna recommended". Not in v1; ask Claude instead (3.8).
+- **Remembering the position of done items.** Undo right after marking done puts an item back exactly where it was, but moving it back from Done puts it at the bottom (3.3). Fine for now; revisit if it gets annoying.
+- **Restore button in the app.** In v1, restoring a backup uses a command (section 6).
 
 ## 6. Constraints
 
-- **Runs on my laptop**, opened in a web browser.
+- **Runs on my laptop**, opened in a web browser. A background program holds my list and is the only thing that reads or changes it; the browser and Claude both go through it. It starts by itself when I log in to the laptop, and I open the app from a browser bookmark. I only stop it to restore a backup or update the app.
 - **Written in TypeScript.**
-- **Data lives in a small database: SQLite.** A real database that is a single file
-  on the laptop. Nothing to install or run separately.
-- **My list stays private.** The database file is **not** in the project folder
-  and **never** goes to GitHub. Only the code and this spec do.
-- **Automatic backup, nothing to remember.** The app copies the database to a
-  backup folder in my Google Drive, at least once a day and after changes, keeping
-  the last 30 copies. The live database itself is **not** kept in Google Drive.
-- **Every change is checked automatically:** type checker, linter and tests run on
-  every push via GitHub Actions, and nothing merges unless they pass.
+
+  One language for both the browser screens and the logic behind them. Types catch many mistakes before the code runs, which matters when AI writes most of it. The TMDB, Claude and testing tools all support it well.
+- **Data lives in a small database: SQLite.** A real database that is a single file on the laptop. No separate database server to install or run.
+- **My list stays private.** The database file is **not** in the project folder and **never** goes to GitHub. Only the code and this spec do. Two outside services see parts of my list: Claude sees the items it reads or changes when I chat, and TMDB sees the titles I look up.
+- **Locked to my laptop.** The background program accepts connections only from this laptop, never from other devices on the network. It refuses requests from other websites open in my browser, so websites can't read or change my list. Other programs on my laptop could still reach it, as with most local apps; for a personal app, that's an accepted risk. The TMDB key is kept out of the code and never goes to GitHub.
+- **Automatic backup, nothing to remember.** The app copies the database to a backup folder in my Google Drive, once a day (the first time I use my list that day, in the browser or through Claude), keeping the last 10 copies. Older copies are deleted automatically. Each backup is made safely while the app runs, never a half-written copy. The live database itself is **not** kept in Google Drive.
+- **If Google Drive isn't available** or the backup to it fails, the app saves the backup in a folder on my laptop instead (outside the project folder, like the database), also keeping the last 10 copies, and warns me, saying why: "Backed up on this laptop only: Google Drive isn't available." Once Drive is available again, the app backs up there the next time I use my list, even if it already made a laptop backup that day. If only the app's backup folder inside Drive is missing, the app creates it; it never creates the Google Drive folder itself. The app can only check that the copy reached the Google Drive folder on my laptop; uploading it to the cloud is Google Drive's job.
+- **Restoring a backup** uses a restore command, so I never copy database files by hand:
+  1. Stop the app.
+  2. Run the restore command (e.g. `npm run restore`). It lists the backups with their dates, from Google Drive and from the laptop.
+  3. Pick one. The command renames the current database file to keep it, then puts the backup in its place. It replaces the whole database, including any working files SQLite keeps next to it.
+  4. Start the app and check the list.
+
+  Anything changed after that backup is lost, but the replaced file is kept in case I need something from it. A restore also clears all undo history, in every tab and for Claude, and open tabs reload with the restored list.
+- **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and I don't merge a change unless they pass. (Making GitHub block failing merges on a private repository may need a paid plan; to check.)
+- **Limits**, to catch mistakes such as pasting a whole web page into a note: title 300 characters, recommender 100, link 2,000, notes 10,000 (about 1,500 words). Only the text that is too long is refused: the rest of the change is saved, and the app says the limit. The same goes for a rating outside 1 to 5. The title is the exception, because it's required: a title over 300 characters stops Add, like a blank title, and a too-long edit keeps the old title. No limit on the number of items. If the disk fills up, the app says it couldn't save and keeps everything already saved.
 
 ## 7. Build plan
 
 | Slice | What | Done when |
-|---|---|---|
+| --- | --- | --- |
 | 0 | Project setup: TypeScript, linter, test runner, GitHub Actions | `npm test` runs in CI and passes |
-| 1 | Core list in the browser: add, edit, delete, nudge, priority order, done/undo, SQLite, backup | All *(slice 1)* examples pass: ADD, NUDGE, ORDER, DONE, EDIT, DATA |
-| 2 | Movie database (TMDB): title check, year, genre, where to watch in 3 countries + on demand | All *(slice 2)* examples pass: TITLE, WATCH |
-| 3 | Chatting with Claude: add, list, mark done, reorder, where to watch | All *(slice 3)* examples pass: CHAT |
+| 1a | Core list in the browser: add, edit, delete, nudge, priority order, mark done and move back, SQLite | All *(slice 1a)* examples pass |
+| 1b | Undo and redo, live updates across tabs and clashing changes, backup and restore, security, starting at login | All *(slice 1b)* examples pass |
+| 2 | TMDB: title check, year, genre, where to watch in 3 countries + on demand | All *(slice 2)* examples pass |
+| 3 | Chatting with Claude: everything in 3.8 | All *(slice 3)* examples pass |
+
+**Testing the chat examples.** The actions Claude uses are tested automatically, like the rest of the app. What Claude says and asks in a chat depends on Claude itself, so I check the slice 3 examples by hand before slice 3 counts as done.
+
+**Real data waits for slice 1b.** In 1a, a delete can't be undone and there are no backups yet, so I use only test items until 1b is done.
 
 ## 8. Open questions
 
 1. **App display name.** What the app calls itself on screen. Not urgent.
-2. **Where to watch for non-movies.** YouTube videos already have a link; books
-   need a different source. Deferred.
-3. **Duplicates.** If I add a movie that's already on To watch / read (or on
-   Done), should the app warn me, refuse, or just add it?
-4. **Undo position.** When an item moves back from Done (DONE-3), does it go to
-   the bottom of To watch / read, or back to where it was?
-5. **Editing a title.** If I change a movie's title, should the title check
-   (3.2) run again?
-6. **Title check for other types.** In v1, books, videos and "other" skip the
-   movie-database check and are saved as typed. Correct?
+2. **Where to watch for non-movies.** YouTube videos already have a link; books need a different source. Deferred.
+
+**Decided** (kept for the record):
+
+- **Duplicates.** Resolved: the app says where it already is and asks; I decide (3.1, ADD-6, ADD-7). If I add a movie that's already on To watch / read (or on Done), should the app warn me, refuse, or just add it?
+- **Undo position.** Resolved: Undo restores the exact position (DONE-5); moving back later goes to the bottom (DONE-3). When an item moves back from Done (DONE-3), does it go to the bottom of To watch / read, or back to where it was?
+- **Editing a title.** Resolved: yes, the check runs again whenever the title changes (3.2).
+- **Title check for other types.** Resolved: only movies are checked; other types are saved as typed, with no label (3.2).
