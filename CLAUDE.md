@@ -8,7 +8,7 @@ SPEC.md is the source of truth for what this app does. Read it before any change
 - For each example, write the test first, named with the example's ID and title, e.g. `ADD-6: Duplicate, then no`. Then write the code that makes it pass.
 - In each test, note the requirements it covers, as the example lists them (e.g. `REQ-ADD-3`).
 - Use the words in the spec's Definitions table, exactly, in code, tests and on screen. No synonyms.
-- On-screen messages with an ID (e.g. `MSG-CLASH`) are defined once in SPEC.md. Use that exact text.
+- Use the exact text of on-screen messages as SPEC.md quotes them.
 - Slice 3 chat examples: test the actions Claude uses automatically. Daniela checks what Claude says by hand (section 7).
 
 ## When the spec doesn't say
@@ -22,12 +22,12 @@ SPEC.md is the source of truth for what this app does. Read it before any change
 
 - The spec wins. Change the code, not the spec.
 - Change SPEC.md only when Daniela asks. Mark anything you suggest as ***(proposed)***.
-- Never change or reuse an ID (`REQ-…`, `CON-…`, examples such as `ADD-6`, `MSG-…`). If one is removed, keep it in place, marked removed, like EDIT-12.
+- Never change or reuse an ID (`REQ-…`, `CON-…`, examples such as `ADD-6`). If one is removed, keep it in place, marked removed, like EDIT-12.
 
 ## Privacy and security
 
-- The database and the TMDB key never go into this repository (`CON-5`, `CON-8`).
+- The database and the TMDB key never go into this repository (`CON-4`, `CON-5`).
 
 ## Before saying a change is done
 
-- The type checker, linter and tests all pass (`CON-15`).
+- The type checker, linter and tests all pass (`CON-9`).

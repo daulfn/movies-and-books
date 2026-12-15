@@ -40,11 +40,11 @@ Both work on the same list. I chat with Claude in the Claude desktop app on my l
 
 ## 3. Requirements: what v1 does
 
-Each requirement has an ID, e.g. `REQ-ADD-3`, so tests, examples and reviews can point to it. IDs never change and are never reused. **[OPEN Qn]** marks a part that isn't decided yet (section 8).
+Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can point to it. IDs never change and are never reused. **[OPEN Qn]** marks a part that isn't decided yet (section 8).
 
 ### 3.1 Items
 
-- `REQ-ADD-1` Each item on the list has the fields below, filled in as the table says.
+`REQ-ADD-1` Each item on the list has:
 
 | Field | Who fills it in | Notes |
 | --- | --- | --- |
@@ -61,12 +61,9 @@ Each requirement has an ID, e.g. `REQ-ADD-3`, so tests, examples and reviews can
 | Where to watch | **The app** (movies) | See 3.6. |
 | Date added | Automatic |  |
 
-- `REQ-ADD-2` **A title is required.** If the title is blank or only spaces, Add does nothing and the app says a title is needed.
-- `REQ-ADD-3` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; for movies matched in TMDB, the year must match too), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. **[OPEN Q9]**
-- `REQ-ADD-4` For movies, the duplicate check runs after I pick a match, so it compares TMDB's official title and year, not what I typed.
-- `REQ-ADD-5` When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4).
-- `REQ-ADD-6` If I close the tab before answering them all, nothing is added. The same goes for Claude: if I don't answer its questions, nothing is added.
-- `REQ-ADD-7` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
+`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; for movies matched in TMDB, the year must match too), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I close the tab before answering them all, nothing is added. The same goes for Claude: if I don't answer its questions, nothing is added. **[OPEN Q9]**
+
+`REQ-ADD-3` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
 
 ### 3.2 Title check: "Did you mean…?"
 
@@ -74,26 +71,23 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed.
 - `REQ-TITLE-2` **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
-- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?"
-- `REQ-TITLE-4` If none of the matches is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
-- `REQ-TITLE-5` The chosen movie's **official title, year and genre** are saved.
-- `REQ-TITLE-6` If **nothing matches**, I can save it as typed. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
-- `REQ-TITLE-7` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**.
-- `REQ-TITLE-8` Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "not verified, pick a match" until I pick one, now or later. If it finds none, the movie is marked "can't find in TMDB". **[OPEN Q10]**
-- `REQ-TITLE-9` The "not verified, pick a match" label is a button that shows the matches; Claude can show them too.
-- `REQ-TITLE-10` **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or ask Claude to check it again.
-- `REQ-TITLE-11` **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable".
-- `REQ-TITLE-12` Every such label says **why** the title isn't verified, never just "not verified".
-- `REQ-TITLE-13` When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
-- `REQ-TITLE-14` The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
-- `REQ-TITLE-15` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. (Undo brings the old details back.)
-- `REQ-TITLE-16` If I change an item's type to Movie, the title check runs, as when I change a title.
-- `REQ-TITLE-17` Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me.
-- When a movie I typed by hand **gets verified later**:
-  - `REQ-TITLE-18` **Year:** if mine differs from TMDB's, the app tells me TMDB's year and asks. It's replaced only if I agree.
-  - `REQ-TITLE-19` **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
-- `REQ-TITLE-20` **Only movies are checked.** Books, videos, podcasts and other items are saved as typed, with **no label**: the check doesn't apply to them, so nothing failed. (A book database could come in a later slice.)
-- `REQ-TITLE-21` The same check happens when I add a movie **by chatting with Claude**: Claude shows me the matches and asks which one I mean.
+- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
+- `REQ-TITLE-4` The chosen movie's **official title, year and genre** are saved.
+- `REQ-TITLE-5` If **nothing matches**, I can save it as typed. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
+- `REQ-TITLE-6` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**.
+- `REQ-TITLE-7` Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "not verified, pick a match" until I pick one, now or later. The label is a button that shows the matches; Claude can show them too. If it finds none, the movie is marked "can't find in TMDB". **[OPEN Q10]**
+- `REQ-TITLE-8` **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or ask Claude to check it again.
+- `REQ-TITLE-9` **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable".
+- `REQ-TITLE-10` Every such label says **why** the title isn't verified, never just "not verified".
+- `REQ-TITLE-11` When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
+- `REQ-TITLE-12` The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
+- `REQ-TITLE-13` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.)
+- `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me.
+- `REQ-TITLE-15` When a movie I typed by hand **gets verified later**:
+  - **Year:** if mine differs from TMDB's, the app tells me TMDB's year and asks. It's replaced only if I agree.
+  - **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
+- `REQ-TITLE-16` **Only movies are checked.** Books, videos, podcasts and other items are saved as typed, with **no label**: the check doesn't apply to them, so nothing failed. (A book database could come in a later slice.)
+- `REQ-TITLE-17` The same check happens when I add a movie **by chatting with Claude**: Claude shows me the matches and asks which one I mean.
 
 ### 3.3 Two lists: "To watch / read" and "Done"
 
@@ -110,9 +104,8 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-NUDGE-1` If an item has no **recommender**, the app asks **at most twice**: **[OPEN Q11]**
   1. when I add the item, and
   2. when I mark it done.
-- `REQ-NUDGE-2` Each time I can answer or **Skip**. After two skips it never asks again for that item.
-- `REQ-NUDGE-3` I can add or change the recommender any time by editing the item, for example if I made a mistake.
-- `REQ-NUDGE-4` If I answered on the first nudge, it doesn't ask again while the item has a recommender. If I later clear the recommender, the app asks again when I mark it done.
+- `REQ-NUDGE-2` Each time I can answer or **Skip**. After two skips it never asks again for that item. I can add or change the recommender any time by editing the item, for example if I made a mistake.
+- `REQ-NUDGE-3` If I answered on the first nudge, it never nudges me again, unless I later clear the recommender: then it asks when I mark it done.
 
 ### 3.5 Order: my own priority
 
@@ -123,57 +116,30 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 ### 3.6 Where to watch
 
-- `REQ-WATCH-1` For each movie, the app shows **where it's available in my three countries**: **United Kingdom** (home, shown first), **Spain** and **Bulgaria**. **[OPEN Q4]**
-- `REQ-WATCH-2` For each country: streaming services (e.g. Netflix, Prime Video, Apple TV), rent/buy options, and cinema where that information exists. **[OPEN Q3]**
+- `REQ-WATCH-1` For each movie, the app shows **where it's available in my three countries**: **United Kingdom** (home, shown first), **Spain** and **Bulgaria**.
+- `REQ-WATCH-2` For each country: streaming services (e.g. Netflix, Prime Video, Apple TV), rent/buy options, and cinema where that information exists.
 - `REQ-WATCH-3` **Any other country on demand:** I pick a country and the app looks it up.
 - `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**. Countries I've asked about on demand are remembered, with their dates.
 - `REQ-WATCH-5` If nothing is found for a country, the app says so plainly; it never guesses.
-- `REQ-WATCH-6` TMDB's streaming data comes from JustWatch, and the app must **credit JustWatch** on screen.
-- `REQ-WATCH-7` ***(proposed)*** If a **refresh fails**, the previous result stays, still showing its old date, and the app says the refresh failed.
-
-Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms of use must be read before relying on it. **[OPEN Q5]**
+- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Terms of use to be read before relying on it. Coverage for Bulgaria to be checked early. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen. Also to check early: whether TMDB has cinema listings at all; if not, cinema is dropped from v1. **[OPEN Q3, Q4, Q5]**
 
 ### 3.7 Edit and delete
-
-**Editing and deleting**
 
 - `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
 - `REQ-EDIT-2` I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for about 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
 - `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add.
 - `REQ-EDIT-4` A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
-
-**Undo and redo**
-
-- `REQ-EDIT-5` I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux).
-- `REQ-EDIT-6` Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top).
-- `REQ-EDIT-7` It remembers my last 100 changes.
-- `REQ-EDIT-8` Undo history is cleared when I close the tab; after that, changes are permanent.
-- `REQ-EDIT-9` If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab.
-- `REQ-EDIT-10` Every change can be undone: adding, editing, deleting, reordering, marking done and moving back.
-- `REQ-EDIT-11` While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change.
-- `REQ-EDIT-12` Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8).
-- `REQ-EDIT-13` Undo says what it undid.
-- `REQ-EDIT-14` I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux).
-- `REQ-EDIT-15` Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
-
-**Changes from elsewhere** (another tab, or Claude)
-
-- `REQ-EDIT-16` Any change, made in another tab or through Claude, shows up in every open tab within a few seconds, without reloading.
-- `REQ-EDIT-17` Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved.
-- `REQ-EDIT-18` If something else changes **the same field** I'm typing in:
-  1. **While my cursor is in the field**, my text stays on screen, and `MSG-CLASH` appears under it, naming the field.
+- `REQ-EDIT-5` I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux). Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top). It remembers my last 100 changes. Undo history is cleared when I close the tab; after that, changes are permanent. If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab. Every change can be undone: adding, editing, deleting, reordering, marking done and moving back. While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change. Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8). Undo says what it undid. I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux). Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
+- `REQ-EDIT-6` Any change, made in another tab or through Claude, shows up in every open tab within a few seconds, without reloading. Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved. If something else changes **the same field** I'm typing in:
+  1. **While my cursor is in the field**, my text stays on screen, and a message appears under it naming the field, e.g. "Claude just changed this note. The text you're typing here won't be saved. Copy it now if you want to keep it." (or "This note was just changed in another tab…").
   2. **When I leave the field** (click elsewhere or press Tab), the field shows the other change, and my text is not saved. My text appears in a grey box under the field with a **Copy** button, until I close the box.
   3. If I close the tab, my text is gone for good.
   4. To keep my text, I copy it and paste it into the field: that is a new edit, saved and undoable as usual.
-- `REQ-EDIT-19` If the item was deleted elsewhere while I'm typing in it, my change is not saved either: the app shows `MSG-DELETED`. When I leave the field, the item disappears from my tab, and my text stays in a grey box with a **Copy** button until I close the box.
-- `REQ-EDIT-20` **Changes other than typing** (moving, marking done, moving back, deleting) work the same way. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
-- `REQ-EDIT-21` **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead".
-- `REQ-EDIT-22` Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
 
-**Messages** (the exact text, written once here; examples refer to them by name)
+  If the item was deleted elsewhere while I'm typing in it, my change is not saved either: the app says "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it." When I leave the field, the item disappears from my tab, and my text stays in a grey box with a **Copy** button until I close the box. (Behind the scenes, every field has a version number that goes up with each change, including an undo, and never goes down (a restore starts afresh, section 6); a change based on an older version of that field is refused.)
 
-- `MSG-CLASH`: first, who changed which field: "Claude just changed this note." or "This note was just changed in another tab." Then always: "The text you're typing here won't be saved. Copy it now if you want to keep it."
-- `MSG-DELETED`: "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it."
+  **Changes other than typing** (moving, marking done, moving back, deleting) work the same way. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
+- `REQ-EDIT-7` **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead". Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
 
 ### 3.8 Chatting with Claude
 
@@ -191,25 +157,7 @@ Through Claude, I can:
 - `REQ-CHAT-10` **undo** Claude's changes in this conversation, one at a time, newest first ("oh no, undo that"), or redo them ("redo that"),
 - `REQ-CHAT-11` **see a filtered list** of things I want to watch or read, on demand, without having to go to the app. I can filter by type, recommender, genre, year, rating, and To watch / read or Done. Filters ignore capitals ("anna" finds "Anna").
 
-And:
-
-- `REQ-CHAT-12` Claude changes the list only through these actions, so the same requirements apply as in the browser.
-- `REQ-CHAT-13` Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time.
-- `REQ-CHAT-14` Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent.
-- `REQ-CHAT-15` Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. (Changes made through Claude show up in open tabs: `REQ-EDIT-16`.)
-- `REQ-CHAT-16` Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat.
-- `REQ-CHAT-17` Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
-
-### 3.9 Limits
-
-To catch mistakes such as pasting a whole web page into a note.
-
-- `REQ-LIMIT-1` Title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words).
-- `REQ-LIMIT-2` Only the text that is too long is refused: the rest of the change is saved, and the app says the limit. The same goes for a rating outside 1 to 5.
-- `REQ-LIMIT-3` The title is the exception, because it's required: a title over 300 characters stops Add, like a blank title, and a too-long edit keeps the old title.
-- `REQ-LIMIT-4` No limit on the number of items.
-- `REQ-LIMIT-5` The year is a whole number. Anything else is refused, as in `REQ-LIMIT-2`. There is no earliest year, because books can be very old.
-- `REQ-LIMIT-6` If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → the year isn't saved, and I can correct it. Years filled in from TMDB aren't asked about.
+`REQ-CHAT-12` Claude changes the list only through these actions, so the same requirements apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within a few seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
 
 ## 4. Examples (acceptance criteria)
 
@@ -237,13 +185,13 @@ These become the tests. How to read them:
 - **When** I add "Past Lives"
 - **Then** its type is Movie
 
-**ADD-3: Blank title is refused** *(slice 1a)* · covers `REQ-ADD-2`
+**ADD-3: Blank title is refused** *(slice 1a)* · covers `REQ-ADD-1`
 
 - **Given** the title field is empty
 - **When** I click Add
 - **Then** nothing is added, and the app says a title is needed
 
-**ADD-4: Title of only spaces is refused** *(slice 1a)* · covers `REQ-ADD-2`
+**ADD-4: Title of only spaces is refused** *(slice 1a)* · covers `REQ-ADD-1`
 
 - **Given** the title is just spaces
 - **When** I click Add
@@ -255,31 +203,31 @@ These become the tests. How to read them:
 - **When** I add "Past Lives"
 - **Then** it is the only item on the list
 
-**ADD-6: Duplicate, then no** *(slice 1a)* · covers `REQ-ADD-3`
+**ADD-6: Duplicate, then no** *(slice 1a)* · covers `REQ-ADD-2`
 
 - **Given** "Past Lives" is on To watch / read
 - **When** I add "past lives" and answer No
 - **Then** the app said it's already on To watch / read, and nothing is added
 
-**ADD-7: Duplicate on Done, then yes** *(slice 1a)* · covers `REQ-ADD-3`
+**ADD-7: Duplicate on Done, then yes** *(slice 1a)* · covers `REQ-ADD-2`
 
 - **Given** "Past Lives" is on Done
 - **When** I add "Past Lives" and answer Yes
 - **Then** the app said it's already on Done, and "Past Lives" is added to the bottom of To watch / read
 
-**ADD-8: Same title, different year is not a duplicate** *(slice 2)* · covers `REQ-ADD-3`, `REQ-ADD-4`
+**ADD-8: Same title, different year is not a duplicate** *(slice 2)* · covers `REQ-ADD-2`
 
 - **Given** "Little Women (1994)", matched in TMDB, is on To watch / read
 - **When** I add "Little Women" and pick the 2019 match
 - **Then** no duplicate question appears, and "Little Women (2019)" is added
 
-**ADD-9: Notes over the limit are refused** *(slice 1a)* · covers `REQ-LIMIT-1`, `REQ-LIMIT-2`
+**ADD-9: Notes over the limit are refused** *(slice 1a)* · covers `CON-10`
 
 - **Given** I'm adding "Past Lives"
 - **When** I paste a note longer than 10,000 characters and click Add
 - **Then** "Past Lives" is added without the note, and the app says notes can be up to 10,000 characters
 
-**ADD-10: The questions come in order** *(slice 2)* ***(proposed)*** · covers `REQ-ADD-5`
+**ADD-10: The questions come in order** *(slice 2)* ***(proposed)*** · covers `REQ-ADD-2`
 
 - **Given** "Little Women (2019)" is on Done
 - **When** I add "Little Women" with no recommender
@@ -287,25 +235,25 @@ These become the tests. How to read them:
 - **And** when I pick 2019, it says "Little Women (2019)" is already on Done and asks if I still want to add it
 - **And** when I answer Yes, it asks who recommended it
 
-**ADD-11: Closing the tab before answering** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-6`
+**ADD-11: Closing the tab before answering** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-2`
 
 - **Given** "Past Lives" is on Done
 - **When** I add "Past Lives", answer Yes to the duplicate question, and close the tab while the app asks who recommended it
 - **Then** when I open the app again, "Past Lives" is only on Done: nothing was added
 
-**ADD-12: Title over the limit** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-3`
+**ADD-12: Title over the limit** *(slice 1a)* ***(proposed)*** · covers `CON-10`
 
 - **Given** I'm adding an item
 - **When** I paste a title longer than 300 characters and click Add
 - **Then** nothing is added, and the app says titles can be up to 300 characters
 
-**ADD-13: Moving back an item that's already on To watch / read** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-7`
+**ADD-13: Moving back an item that's already on To watch / read** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-3`
 
 - **Given** "Heat" is on Done, and another "Heat" is on To watch / read
 - **When** I move the done "Heat" back and answer No
 - **Then** the app said "Heat" is already on To watch / read, and the done "Heat" stays on Done
 
-**ADD-14: Renaming to a title already on my list** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-7`
+**ADD-14: Renaming to a title already on my list** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-3`
 
 - **Given** the books "Piranesi" and "Piranesy" are on To watch / read
 - **When** I change "Piranesy" to "Piranesi" and answer Yes
@@ -313,68 +261,68 @@ These become the tests. How to read them:
 
 ### TITLE: title check (3.2)
 
-**TITLE-1: Near-miss title** *(slice 2)* · covers `REQ-TITLE-1`, `REQ-TITLE-3`, `REQ-TITLE-5`
+**TITLE-1: Near-miss title** *(slice 2)* · covers `REQ-TITLE-1`, `REQ-TITLE-3`, `REQ-TITLE-4`
 
 - **Given** I'm adding a movie
 - **When** I type "Grand Budapest Hotel"
 - **Then** the app offers "The Grand Budapest Hotel (2014)"
 - **And** when I pick it, that title, year 2014 and its genre are saved
 
-**TITLE-2: Same title, different years** *(slice 2)* · covers `REQ-TITLE-3`, `REQ-TITLE-5`
+**TITLE-2: Same title, different years** *(slice 2)* · covers `REQ-TITLE-3`, `REQ-TITLE-4`
 
 - **Given** I'm adding a movie
 - **When** I type "Little Women"
 - **Then** the app shows several matches, including 2019 and 1994
 - **And** when I pick 1994, year 1994 is saved
 
-**TITLE-3: No match** *(slice 2)* · covers `REQ-TITLE-6`
+**TITLE-3: No match** *(slice 2)* · covers `REQ-TITLE-5`
 
 - **Given** I'm adding a movie
 - **When** I type a made-up title and no matches are found
 - **Then** I can save it anyway, and it is marked "can't find in TMDB"
 
-**TITLE-4: TMDB unreachable** *(slice 2)* · covers `REQ-TITLE-7`, `REQ-TITLE-12`
+**TITLE-4: TMDB unreachable** *(slice 2)* · covers `REQ-TITLE-6`, `REQ-TITLE-10`
 
 - **Given** TMDB can't be reached (e.g. no internet)
 - **When** I add a movie
 - **Then** the app says it couldn't check the title
 - **And** I can save it, marked "not verified, TMDB unreachable"
 
-**TITLE-5: No match, year and genre typed by me** *(slice 2)* · covers `REQ-TITLE-13`, `REQ-TITLE-17`
+**TITLE-5: No match, year and genre typed by me** *(slice 2)* · covers `REQ-TITLE-11`, `REQ-TITLE-14`
 
 - **Given** I'm adding a movie and TMDB finds no match
 - **When** I add it with year 2021 and genre "Drama" typed myself
 - **Then** it is marked "can't find in TMDB"
 - **And** year and genre show "typed by me", and where to watch shows "unknown"
 
-**TITLE-6: Changing the title runs the check again** *(slice 2)* · covers `REQ-TITLE-14`
+**TITLE-6: Changing the title runs the check again** *(slice 2)* · covers `REQ-TITLE-12`
 
 - **Given** "Grand Budapest" is saved, marked "can't find in TMDB"
 - **When** I change its title to "Grand Budapest Hotel"
 - **Then** the app offers "The Grand Budapest Hotel (2014)"
 - **And** when I pick it, the label is removed
 
-**TITLE-7: My year differs from TMDB's** *(slice 2)* · covers `REQ-TITLE-18`
+**TITLE-7: My year differs from TMDB's** *(slice 2)* · covers `REQ-TITLE-15`
 
 - **Given** I typed year 2015 for an unverified movie
 - **When** it is verified as "The Grand Budapest Hotel (2014)"
 - **Then** the app says TMDB has 2014 and asks whether to replace my 2015
 - **And** when I agree, the year is 2014, shown "from TMDB"; if I decline, it stays 2015, shown "typed by me"
 
-**TITLE-8: My genre differs from TMDB's** *(slice 2)* · covers `REQ-TITLE-19`
+**TITLE-8: My genre differs from TMDB's** *(slice 2)* · covers `REQ-TITLE-15`
 
 - **Given** I typed genre "Adventure" for an unverified movie
 - **When** it is verified, and TMDB's genre is "Comedy"
 - **Then** my genre stays "Adventure", shown "typed by me"
 - **And** the app shows "TMDB calls this Comedy", with an option to use it
 
-**TITLE-9: Books aren't checked** *(slice 2)* · covers `REQ-TITLE-20`
+**TITLE-9: Books aren't checked** *(slice 2)* · covers `REQ-TITLE-16`
 
 - **Given** I'm adding the book "Piranesi"
 - **When** I click Add
 - **Then** no title check happens, and no verification label is shown
 
-**TITLE-10: Unreachable movie is checked again automatically** *(slice 2)* · covers `REQ-TITLE-8`
+**TITLE-10: Unreachable movie is checked again automatically** *(slice 2)* · covers `REQ-TITLE-7`
 
 - **Given** "Heat" is on my list, marked "not verified, TMDB unreachable"
 - **And** TMDB can be reached now
@@ -382,7 +330,7 @@ These become the tests. How to read them:
 - **Then** the app checks "Heat" again without my asking
 - **And** if TMDB finds matches, even just one, the label becomes "not verified, pick a match", and nothing else changes until I pick
 
-**TITLE-11: No match is not checked again automatically** *(slice 2)* · covers `REQ-TITLE-6`
+**TITLE-11: No match is not checked again automatically** *(slice 2)* · covers `REQ-TITLE-5`
 
 - **Given** "Hete" is on my list, marked "can't find in TMDB"
 - **When** I use my list again
@@ -395,46 +343,46 @@ These become the tests. How to read them:
 - **Then** the matches include "Dark (2017, TV show)"
 - **And** when I pick it, its year is saved as 2017
 
-**TITLE-13: None of the matches is right** *(slice 2)* · covers `REQ-TITLE-4`
+**TITLE-13: None of the matches is right** *(slice 2)* · covers `REQ-TITLE-3`
 
 - **Given** I'm adding a movie, I type "Heat", and TMDB shows matches
 - **When** I choose "None of these"
 - **Then** "Heat" is saved as I typed it, marked "can't find in TMDB"
 
-**TITLE-14: Movies from slice 1 are checked** *(slice 2)* · covers `REQ-TITLE-11`
+**TITLE-14: Movies from slice 1 are checked** *(slice 2)* · covers `REQ-TITLE-9`
 
 - **Given** "Heat" was added in slice 1 and is marked "not checked yet"
 - **And** TMDB can be reached
 - **When** I use my list
 - **Then** the app checks "Heat", and the label becomes "not verified, pick a match" (or "can't find in TMDB" if there is no match)
 
-**TITLE-15: Renamed to a title with no match** *(slice 2)* · covers `REQ-TITLE-15`
+**TITLE-15: Renamed to a title with no match** *(slice 2)* · covers `REQ-TITLE-13`
 
 - **Given** "Heat" is matched in TMDB, with year 1995 and genre "Crime" from TMDB
 - **When** I change its title to "Heet" and TMDB finds no match
 - **Then** it is marked "can't find in TMDB", year and genre are blank, and where to watch shows "unknown"
 
-**TITLE-16: Type changed from Movie to Book** *(slice 2)* · covers `REQ-TITLE-15`
+**TITLE-16: Type changed from Movie to Book** *(slice 2)* · covers `REQ-TITLE-13`
 
 - **Given** "Dune" is a movie matched in TMDB, with my note "Anna's favourite"
 - **When** I change its type to Book
 - **Then** the TMDB year, genre and where to watch are gone, no label is shown, and my note stays
 
-**TITLE-17: Type changed to Movie** *(slice 2)* · covers `REQ-TITLE-16`
+**TITLE-17: Type changed to Movie** *(slice 2)* · covers `REQ-TITLE-13`
 
 - **Given** "Dune" is on my list as a Book
 - **When** I change its type to Movie
 - **Then** the app searches TMDB for "Dune" and shows the matches
 - **And** until I pick one, it is marked "not verified, pick a match"
 
-**TITLE-18: The label shows the matches** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-9`
+**TITLE-18: The label shows the matches** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-7`
 
 - **Given** "Heat" is marked "not verified, pick a match"
 - **When** I click the label
 - **Then** the app shows the TMDB matches for "Heat", with their years
 - **And** when I pick "Heat (1995)", the label is removed, and year 1995 and its genre are saved, shown "from TMDB"
 
-**TITLE-19: A picked match isn't checked again** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-10`
+**TITLE-19: A picked match isn't checked again** *(slice 2)* ***(proposed)*** · covers `REQ-TITLE-8`
 
 - **Given** "Heat (1995)" is matched in TMDB
 - **When** I use my list again
@@ -468,13 +416,13 @@ These become the tests. How to read them:
 - **When** I mark it done and answer "Anna"
 - **Then** it is saved as "Recommended by Anna"
 
-**NUDGE-5: Recommender added by editing** *(slice 1a)* · covers `REQ-NUDGE-3`
+**NUDGE-5: Recommender added by editing** *(slice 1a)* · covers `REQ-NUDGE-2`
 
 - **Given** I skipped the question, then later edited the item to add "Anna"
 - **When** I mark it done
 - **Then** no question appears
 
-**NUDGE-6: Asked again after I cleared the recommender** *(slice 1a)* · covers `REQ-NUDGE-4`
+**NUDGE-6: Asked again after I cleared the recommender** *(slice 1a)* · covers `REQ-NUDGE-3`
 
 - **Given** I added "Past Lives" and answered "Anna" when asked who recommended it
 - **And** later I edited the item and cleared the recommender
@@ -535,13 +483,13 @@ These become the tests. How to read them:
 - **When** I move B back to To watch / read
 - **Then** To watch / read is A, C, B: a moved-back item goes to the bottom, like a new one
 
-**DONE-4: Rating outside 1–5 is refused** *(slice 1a)* · covers `REQ-DONE-3`, `REQ-LIMIT-2`
+**DONE-4: Rating outside 1–5 is refused** *(slice 1a)* · covers `REQ-DONE-3`, `CON-10`
 
 - **Given** I'm marking an item done
 - **When** I enter a rating of 0 or 6 and finish marking it done
 - **Then** the item is marked done without a rating, and the app says the rating must be 1 to 5
 
-**DONE-5: Undo right after marking done** *(slice 1b)* · covers `REQ-EDIT-6`, `REQ-EDIT-10`
+**DONE-5: Undo right after marking done** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** To watch / read is A, B, C
 - **When** I mark B done, then click Undo (or press Cmd+Z)
@@ -569,7 +517,7 @@ These become the tests. How to read them:
 - **When** I click refresh
 - **Then** the result is looked up again, and the date shows today
 
-**WATCH-4: Refresh fails** *(slice 2)* · covers `REQ-WATCH-4`, `REQ-WATCH-7`
+**WATCH-4: Refresh fails** *(slice 2)* · covers `REQ-WATCH-4`
 
 - **Given** TMDB can't be reached
 - **When** I click refresh
@@ -609,49 +557,49 @@ These become the tests. How to read them:
 - **When** I delete C
 - **Then** C is gone at once, with no confirmation, and the app shows "Deleted C · Undo"
 
-**EDIT-4: Undo ends when the tab closes** *(slice 1b)* · covers `REQ-EDIT-8`
+**EDIT-4: Undo ends when the tab closes** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** I deleted C
 - **When** I close the tab and open the app again
 - **Then** C is still gone, and Undo is not offered
 
-**EDIT-5: Undo a reorder** *(slice 1b)* · covers `REQ-EDIT-5`, `REQ-EDIT-10`
+**EDIT-5: Undo a reorder** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** To watch / read is A, B, C
 - **When** I move C to the top, then click Undo (or press Cmd+Z)
 - **Then** the list is A, B, C again
 
-**EDIT-6: Undo an add** *(slice 1b)* · covers `REQ-EDIT-10`
+**EDIT-6: Undo an add** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** To watch / read is A, B
 - **When** I add C, then click Undo (or press Cmd+Z)
 - **Then** the list is A, B again
 
-**EDIT-7: Undo a text edit** *(slice 1b)* · covers `REQ-EDIT-11`
+**EDIT-7: Undo a text edit** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** "Past Lives" has the note "watch it in a cinema"
 - **When** I change the note to "skip it", leave the field, then click Undo
 - **Then** the note is "watch it in a cinema" again
 
-**EDIT-8: Redo** *(slice 1b)* · covers `REQ-EDIT-14`
+**EDIT-8: Redo** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** To watch / read is A, B, C
 - **When** I delete B, click Undo, then click Redo (or press Cmd+Shift+Z)
 - **Then** the list is A, C
 
-**EDIT-9: A new change clears redo** *(slice 1b)* · covers `REQ-EDIT-15`
+**EDIT-9: A new change clears redo** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** I deleted B and then undid it
 - **When** I move C to the top
 - **Then** Redo is not offered, and B stays on the list
 
-**EDIT-10: Undo in the browser after a change through Claude** *(slice 3)* · covers `REQ-EDIT-12`
+**EDIT-10: Undo in the browser after a change through Claude** *(slice 3)* · covers `REQ-EDIT-5`
 
 - **Given** To watch / read was A, B, C, and I told Claude "move C to the top"
 - **When** I click Undo in the browser
 - **Then** nothing changes: C stays at the top, because browser undo only covers browser changes
 
-**EDIT-11: Another tab updates on its own** *(slice 1b)* · covers `REQ-EDIT-16`
+**EDIT-11: Another tab updates on its own** *(slice 1b)* · covers `REQ-EDIT-6`
 
 - **Given** the app is open in two tabs, and To watch / read is A, B, C
 - **When** I delete B in tab 1
@@ -659,11 +607,11 @@ These become the tests. How to read them:
 
 **EDIT-12** *(removed: its case is now covered by EDIT-22)*
 
-**EDIT-13: Editing an item deleted in another tab** *(slice 1b)* · covers `REQ-EDIT-19`
+**EDIT-13: Editing an item deleted in another tab** *(slice 1b)* · covers `REQ-EDIT-6`
 
 - **Given** the app is open in two tabs, and To watch / read is A, B, C
 - **When** I delete B in tab 1, and before tab 2 updates, I change B's note in tab 2
-- **Then** while I'm typing, tab 2 shows `MSG-DELETED` ("This item was deleted elsewhere…")
+- **Then** while I'm typing, tab 2 says "This item was deleted elsewhere. The text you're typing won't be saved. Copy it now if you want to keep it."
 - **And** when I leave the field, B disappears from tab 2, and my note text is shown in a grey box with a Copy button
 
 **EDIT-14: Clearing an item's title** *(slice 1a)* · covers `REQ-EDIT-4`
@@ -679,13 +627,13 @@ These become the tests. How to read them:
 - **Then** Heat's note is "Ben"
 - **And** when I press Cmd+Z again, it is "Old"
 
-**EDIT-16: Undo after Claude changed a different item** *(slice 3)* · covers `REQ-EDIT-12`, `REQ-EDIT-21`
+**EDIT-16: Undo after Claude changed a different item** *(slice 3)* · covers `REQ-EDIT-5`, `REQ-EDIT-7`
 
 - **Given** in the browser I changed Heat's note from "Old" to "Ben", and then Claude changed Dune's note
 - **When** I press Cmd+Z in the browser
 - **Then** Heat's note is "Old", and Dune keeps Claude's note
 
-**EDIT-17: Undo after Claude changed the same item** *(slice 3)* · covers `REQ-EDIT-21`
+**EDIT-17: Undo after Claude changed the same item** *(slice 3)* · covers `REQ-EDIT-7`
 
 - **Given** in the browser I changed Dune's note from "Short" to "Long", then Heat's note from "Old" to "Ben", and then Claude changed Heat's note to "Anna"
 - **When** I press Cmd+Z in the browser
@@ -693,90 +641,90 @@ These become the tests. How to read them:
 - **And** when I press Cmd+Z again, nothing changes and the same message shows
 - **And** when I click the button, Dune's note is "Short", and Heat's note is still "Anna"
 
-**EDIT-18: Undo before the browser shows Claude's change** *(slice 3)* · covers `REQ-EDIT-21`
+**EDIT-18: Undo before the browser shows Claude's change** *(slice 3)* · covers `REQ-EDIT-7`
 
 - **Given** in the browser I changed Heat's note from "Old" to "Ben", then Claude changed it to "Anna", and the browser still shows "Ben"
 - **When** I press Cmd+Z in the browser
 - **Then** the browser shows "Anna", and the app says "Can't undo your edit to Heat: Claude changed it since"
 
-**EDIT-19: Changes to different fields are both saved** *(slice 3)* · covers `REQ-EDIT-17`
+**EDIT-19: Changes to different fields are both saved** *(slice 3)* · covers `REQ-EDIT-6`
 
 - **Given** I'm typing "Anna loved it" in Heat's note in the browser
 - **When** Claude changes Heat's genre to "Thriller", and then I leave the field
 - **Then** Heat's note is "Anna loved it" and its genre is "Thriller", with no message
 
-**EDIT-20: Another tab changes the field I'm typing in** *(slice 1b)* · covers `REQ-EDIT-18`
+**EDIT-20: Another tab changes the field I'm typing in** *(slice 1b)* · covers `REQ-EDIT-6`
 
 - **Given** the app is open in two tabs, Heat's note is "Old", and I'm typing "Anna loved it" in Heat's note in tab 2
 - **When** I change Heat's note to "Ben's pick" in tab 1, and then leave the field in tab 2
-- **Then** while I was typing in tab 2, the app showed `MSG-CLASH` for another tab ("This note was just changed in another tab…")
+- **Then** while I was typing in tab 2, the app said "This note was just changed in another tab. The text you're typing here won't be saved. Copy it now if you want to keep it."
 - **And** after I leave the field, tab 2 shows the note "Ben's pick", and "Anna loved it" is shown in a grey box with a Copy button
 
-**EDIT-21: Undo works when Claude changed a different field** *(slice 3)* · covers `REQ-EDIT-21`
+**EDIT-21: Undo works when Claude changed a different field** *(slice 3)* · covers `REQ-EDIT-7`
 
 - **Given** in the browser I changed Heat's note from "Old" to "Ben", and then Claude changed Heat's genre to "Thriller"
 - **When** I press Cmd+Z in the browser
 - **Then** Heat's note is "Old", and its genre stays "Thriller"
 
-**EDIT-22: Claude changes the field I'm typing in** *(slice 3)* · covers `REQ-EDIT-18`
+**EDIT-22: Claude changes the field I'm typing in** *(slice 3)* · covers `REQ-EDIT-6`
 
 - **Given** Heat's note is "Old", and I'm typing "Anna loved it" in Heat's note in the browser
 - **When** Claude changes Heat's note to "Ben's pick", and then I leave the field
-- **Then** while I was typing, the app showed `MSG-CLASH` for Claude ("Claude just changed this note…")
+- **Then** while I was typing, the app said "Claude just changed this note. The text you're typing here won't be saved. Copy it now if you want to keep it."
 - **And** after I leave the field, the note is "Ben's pick", and "Anna loved it" is shown in a grey box with a Copy button
 
-**EDIT-23: Moving an item that changed elsewhere** *(slice 3)* · covers `REQ-EDIT-20`
+**EDIT-23: Moving an item that changed elsewhere** *(slice 3)* · covers `REQ-EDIT-6`
 
 - **Given** the browser shows Heat on To watch / read, and Claude has just marked Heat done, but the browser hasn't updated yet
 - **When** I move Heat up in the browser
 - **Then** nothing moves, the browser shows Heat on Done, and the app says "Heat was changed elsewhere. Here's the latest."
 
-**EDIT-24: Undo an add after Claude changed the item** *(slice 3)* · covers `REQ-EDIT-22`
+**EDIT-24: Undo an add after Claude changed the item** *(slice 3)* · covers `REQ-EDIT-7`
 
 - **Given** in the browser I added Heat, and then Claude changed Heat's note to "Anna's pick"
 - **When** I press Cmd+Z in the browser
 - **Then** Heat stays on my list with Claude's note, and the app says "Can't undo adding Heat: Claude changed it since."
 
-**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* · covers `REQ-EDIT-7`
+**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* · covers `REQ-EDIT-5`
 
 - **Given** in this tab I changed Heat's note 101 times: from "0" to "1", then to "2", and so on up to "101"
 - **When** I press Cmd+Z 100 times
 - **Then** Heat's note is "1"
-- **And** the Undo button is greyed out, and Cmd+Z does nothing, as when there's nothing to undo
+- **And** when I press Cmd+Z again, nothing changes, and the app says "Nothing more to undo: only your last 100 changes are kept."
 
-**EDIT-26: Each tab undoes only its own changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-9`
+**EDIT-26: Each tab undoes only its own changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-5`
 
 - **Given** the app is open in two tabs. In tab 1 I changed Heat's note from "Old" to "Ben", then in tab 2 I changed Dune's note from "Short" to "Long"
 - **When** I press Cmd+Z in tab 1
 - **Then** Heat's note is "Old", and Dune's note is still "Long"
 - **And** when I press Cmd+Z in tab 2, Dune's note is "Short"
 
-**EDIT-27: Undoing a move after other items moved** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-6`
+**EDIT-27: Undoing a move after other items moved** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-5`
 
 - **Given** the app is open in two tabs, and To watch / read is A, B, C, D
 - **When** I move D to the top in tab 1 (D, A, B, C), then move A to the bottom in tab 2 (D, B, C, A), then press Cmd+Z in tab 1
 - **Then** the list is B, C, D, A: D goes back just below C, the item that was above it before
 
-**EDIT-28: Undo says what it undid** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-13`
+**EDIT-28: Undo says what it undid** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-5`
 
 - **Given** I deleted "Heat"
 - **When** I press Cmd+Z
 - **Then** Heat is back, and the app names the change it undid, e.g. "Undid: deleted Heat"
 
-**EDIT-29: A too-long title edit keeps the old title** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-3`
+**EDIT-29: A too-long title edit keeps the old title** *(slice 1a)* ***(proposed)*** · covers `CON-10`
 
 - **Given** "Heat" is on my list
 - **When** I paste a title longer than 300 characters into its title and leave the field
 - **Then** the title is "Heat" again, and the app says titles can be up to 300 characters
 
-**EDIT-30: A year in the future** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-6`
+**EDIT-30: A year in the future** *(slice 1a)* ***(proposed)*** · covers `CON-10`
 
 - **Given** "Dune: Part Three" is on my list as a movie not matched in TMDB, with no year, and it's 2026
 - **When** I type the year 2028 and leave the field
 - **Then** the app asks "This year is in the future. Are you sure?"
 - **And** when I answer Yes, the year is 2028, shown "typed by me"
 
-**EDIT-31: A year that isn't a number** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-5`
+**EDIT-31: A year that isn't a number** *(slice 1a)* ***(proposed)*** · covers `CON-10`
 
 - **Given** "Piranesi" is on my list with no year
 - **When** I type "abc" as its year and leave the field
@@ -784,85 +732,85 @@ These become the tests. How to read them:
 
 ### DATA: saving and backup (section 6)
 
-**DATA-1: Survives a restart** *(slice 1a)* · covers `CON-4`
+**DATA-1: Survives a restart** *(slice 1a)* · covers `CON-3`
 
 - **Given** I added A, B, C
 - **When** I stop the app and start it again
 - **Then** A, B, C are there, in the same order
 
-**DATA-2: One backup a day** *(slice 1b)* · covers `CON-9`
+**DATA-2: One backup a day** *(slice 1b)* · covers `CON-6`
 
 - **Given** the Google Drive backup folder exists
 - **When** I use my list for the first time today, in the browser or through Claude
 - **Then** a new backup copy appears in that folder
 - **And** using my list again later today makes no new copy
 
-**DATA-3: Only the last 10 backups are kept** *(slice 1b)* · covers `CON-9`
+**DATA-3: Only the last 10 backups are kept** *(slice 1b)* · covers `CON-6`
 
 - **Given** the backup folder has 10 copies
 - **When** a new backup is made
 - **Then** the oldest copy is removed, leaving 10
 
-**DATA-4: My list never goes to GitHub** *(slice 1a)* · covers `CON-5`
+**DATA-4: My list never goes to GitHub** *(slice 1a)* · covers `CON-4`
 
 - **Given** I've added items
 - **When** I look in the project folder
 - **Then** there is no list data in it
 
-**DATA-5: Missing backup folder is created** *(slice 1b)* · covers `CON-12`
+**DATA-5: Missing backup folder is created** *(slice 1b)* · covers `CON-7`
 
 - **Given** Google Drive is available, but the backup folder in it doesn't exist
 - **When** the daily backup runs
 - **Then** the app creates the folder and saves the copy in it
 - **And** no warning appears
 
-**DATA-6: Google Drive unavailable** *(slice 1b)* · covers `CON-10`
+**DATA-6: Google Drive unavailable** *(slice 1b)* · covers `CON-7`
 
 - **Given** Google Drive can't be reached (e.g. the Drive app isn't running, so its folder is missing)
 - **When** the daily backup runs
 - **Then** the app works as usual
 - **And** the backup is saved in a folder on my laptop, and the app warns "Backed up on this laptop only" and says why
 
-**DATA-7: Disk full** *(slice 1a)* · covers `CON-14`
+**DATA-7: Disk full** *(slice 1a)* · covers `CON-10`
 
 - **Given** the laptop's disk is full
 - **When** I add or change an item
 - **Then** the app says it couldn't save because the disk is full
 - **And** everything saved before is still there
 
-**DATA-8: Google Drive comes back** *(slice 1b)* · covers `CON-11`
+**DATA-8: Google Drive comes back** *(slice 1b)* · covers `CON-7`
 
 - **Given** today's backup was saved on my laptop only, because Google Drive wasn't available
 - **And** Google Drive is available now
 - **When** I use my list again today
 - **Then** a backup copy appears in the Google Drive backup folder, and no warning appears
 
-**DATA-9: Restore a backup** *(slice 1b)* · covers `CON-13`
+**DATA-9: Restore a backup** *(slice 1b)* · covers `CON-8`
 
 - **Given** the list is A, B, C, and yesterday's backup has A, B
 - **When** I stop the app, run the restore command and pick yesterday's backup
 - **Then** after I start the app, the list is A, B
 - **And** the replaced database file is kept, renamed
 
-**DATA-10: Only this laptop can reach the app** *(slice 1b)* · covers `CON-6`
+**DATA-10: Only this laptop can reach the app** *(slice 1b)* · covers `CON-5`
 
 - **Given** the app is running on my laptop
 - **When** another device on the same Wi-Fi tries to open it
 - **Then** it can't connect
 
-**DATA-11: Other websites can't change my list** *(slice 1b)* · covers `CON-7`
+**DATA-11: Other websites can't change my list** *(slice 1b)* · covers `CON-5`
 
 - **Given** the app is running, and another website is open in my browser
 - **When** that website tries to send a change to the app
 - **Then** the app refuses it, and my list doesn't change
 
-**DATA-12: The TMDB key never goes to GitHub** *(slice 2)* · covers `CON-8`
+**DATA-12: The TMDB key never goes to GitHub** *(slice 2)* · covers `CON-5`
 
 - **Given** I've set up my TMDB key
 - **When** I look at what is in the GitHub repository
 - **Then** the key is not there
 
-**DATA-13: The app starts on its own** *(slice 1b)* · covers `CON-2`
+**DATA-13: The app starts on its own** *(slice 1b)* · covers `CON-1`
 
 - **Given** my list has A, B, C
 - **When** I restart the laptop, log in and open the app from my bookmark
@@ -870,7 +818,7 @@ These become the tests. How to read them:
 
 ### CHAT: through Claude (3.8)
 
-**CHAT-1: Add with an ambiguous title** *(slice 3)* · covers `REQ-CHAT-1`, `REQ-TITLE-21`
+**CHAT-1: Add with an ambiguous title** *(slice 3)* · covers `REQ-CHAT-1`, `REQ-TITLE-17`
 
 - **Given** I'm chatting with Claude
 - **When** I say "add Little Women, Anna recommended it"
@@ -895,7 +843,7 @@ These become the tests. How to read them:
 - **When** I tell Claude "move C to the top"
 - **Then** the list is C, A, B
 
-**CHAT-5: Delete through Claude happens at once** *(slice 3)* · covers `REQ-CHAT-9`, `REQ-CHAT-13`
+**CHAT-5: Delete through Claude happens at once** *(slice 3)* · covers `REQ-CHAT-9`, `REQ-CHAT-12`
 
 - **Given** C is on my list
 - **When** I tell Claude "delete C"
@@ -919,19 +867,19 @@ These become the tests. How to read them:
 - **When** I ask Claude "what did Anna recommend?"
 - **Then** Claude shows A and C, and not B
 
-**CHAT-9: Browser shows Claude's changes** *(slice 3)* · covers `REQ-EDIT-16`
+**CHAT-9: Browser shows Claude's changes** *(slice 3)* · covers `REQ-EDIT-6`
 
 - **Given** the app is open in a browser tab, showing To watch / read as A, B
 - **When** I tell Claude "add Past Lives"
 - **Then** within a few seconds the browser shows A, B, Past Lives, without me reloading
 
-**CHAT-10: Works with no tab open** *(slice 3)* · covers `REQ-CHAT-15`
+**CHAT-10: Works with no tab open** *(slice 3)* · covers `REQ-CHAT-12`
 
 - **Given** no browser tab with the app is open
 - **When** I tell Claude "add Past Lives"
 - **Then** it is added, and it's there when I next open the app in the browser
 
-**CHAT-11: Claude's undo ends with the conversation** *(slice 3)* · covers `REQ-CHAT-14`
+**CHAT-11: Claude's undo ends with the conversation** *(slice 3)* · covers `REQ-CHAT-12`
 
 - **Given** I told Claude "delete B", then started a new chat
 - **When** I tell Claude "undo that"
@@ -943,19 +891,19 @@ These become the tests. How to read them:
 - **When** I tell Claude "redo that"
 - **Then** B is deleted again, and the list is A, C
 
-**CHAT-13: Claude sees browser changes** *(slice 3)* · covers `REQ-CHAT-16`
+**CHAT-13: Claude sees browser changes** *(slice 3)* · covers `REQ-CHAT-12`
 
 - **Given** Claude showed me To watch / read as A, B, C, and then I deleted B in the browser
 - **When** I ask Claude "what's on my list?"
 - **Then** Claude says A, C
 
-**CHAT-14: Claude won't undo over a browser change** *(slice 3)* · covers `REQ-CHAT-17`
+**CHAT-14: Claude won't undo over a browser change** *(slice 3)* · covers `REQ-CHAT-12`
 
 - **Given** I told Claude "move C to the top", then deleted C in the browser
 - **When** I tell Claude "undo that"
 - **Then** Claude says C has changed since, and does nothing: C stays deleted
 
-**CHAT-15: Duplicate check uses the latest list** *(slice 3)* · covers `REQ-CHAT-16`, `REQ-ADD-3`
+**CHAT-15: Duplicate check uses the latest list** *(slice 3)* · covers `REQ-CHAT-12`, `REQ-ADD-2`
 
 - **Given** Claude told me "Past Lives" isn't on my list, and then I added it in the browser
 - **When** I tell Claude "add Past Lives"
@@ -994,7 +942,7 @@ These become the tests. How to read them:
 - **When** I tell Claude "add a note to Heat: Anna's favourite"
 - **Then** Heat's note is "Anna's favourite"
 
-**CHAT-21: Not answering Claude's questions** *(slice 3)* ***(proposed)*** · covers `REQ-ADD-6`
+**CHAT-21: Not answering Claude's questions** *(slice 3)* ***(proposed)*** · covers `REQ-ADD-2`
 
 - **Given** I told Claude "add Little Women", and Claude asked which match I mean
 - **When** I don't answer, and start a new chat
@@ -1012,37 +960,26 @@ These become the tests. How to read them:
 
 ## 6. Constraints
 
-Each constraint has an ID, e.g. `CON-4`, like the requirements in section 3.
+Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
 
-- `CON-1` **Runs on my laptop**, opened in a web browser. A background program holds my list and is the only thing that reads or changes it; the browser and Claude both go through it.
-- `CON-2` The background program starts by itself when I log in to the laptop, and I open the app from a browser bookmark. I only stop it to restore a backup or update the app.
-- `CON-3` **Written in TypeScript.**
+- `CON-1` **Runs on my laptop**, opened in a web browser. A background program holds my list and is the only thing that reads or changes it; the browser and Claude both go through it. It starts by itself when I log in to the laptop, and I open the app from a browser bookmark. I only stop it to restore a backup or update the app.
+- `CON-2` **Written in TypeScript.**
 
   One language for both the browser screens and the logic behind them. Types catch many mistakes before the code runs, which matters when AI writes most of it. The TMDB, Claude and testing tools all support it well.
-- `CON-4` **Data lives in a small database: SQLite.** A real database that is a single file on the laptop. No separate database server to install or run.
-- `CON-5` **My list stays private.** The database file is **not** in the project folder and **never** goes to GitHub. Only the code and this spec do. Two outside services see parts of my list: Claude sees the items it reads or changes when I chat, and TMDB sees the titles I look up.
-- `CON-6` **Locked to my laptop.** The background program accepts connections only from this laptop, never from other devices on the network.
-- `CON-7` It refuses requests from other websites open in my browser, so websites can't read or change my list. Other programs on my laptop could still reach it, as with most local apps; for a personal app, that's an accepted risk.
-- `CON-8` The TMDB key is kept out of the code and never goes to GitHub.
-- `CON-9` **Automatic backup, nothing to remember.** The app copies the database to a backup folder in my Google Drive, once a day (the first time I use my list that day, in the browser or through Claude), keeping the last 10 copies. Older copies are deleted automatically. Each backup is made safely while the app runs, never a half-written copy. The live database itself is **not** kept in Google Drive.
-- `CON-10` **If Google Drive isn't available** or the backup to it fails, the app saves the backup in a folder on my laptop instead (outside the project folder, like the database), also keeping the last 10 copies, and warns me, saying why: "Backed up on this laptop only: Google Drive isn't available." The app can only check that the copy reached the Google Drive folder on my laptop; uploading it to the cloud is Google Drive's job.
-- `CON-11` Once Drive is available again, the app backs up there the next time I use my list, even if it already made a laptop backup that day.
-- `CON-12` If only the app's backup folder inside Drive is missing, the app creates it; it never creates the Google Drive folder itself.
-- `CON-13` **Restoring a backup** uses a restore command, so I never copy database files by hand:
+- `CON-3` **Data lives in a small database: SQLite.** A real database that is a single file on the laptop. No separate database server to install or run.
+- `CON-4` **My list stays private.** The database file is **not** in the project folder and **never** goes to GitHub. Only the code and this spec do. Two outside services see parts of my list: Claude sees the items it reads or changes when I chat, and TMDB sees the titles I look up.
+- `CON-5` **Locked to my laptop.** The background program accepts connections only from this laptop, never from other devices on the network. It refuses requests from other websites open in my browser, so websites can't read or change my list. Other programs on my laptop could still reach it, as with most local apps; for a personal app, that's an accepted risk. The TMDB key is kept out of the code and never goes to GitHub.
+- `CON-6` **Automatic backup, nothing to remember.** The app copies the database to a backup folder in my Google Drive, once a day (the first time I use my list that day, in the browser or through Claude), keeping the last 10 copies. Older copies are deleted automatically. Each backup is made safely while the app runs, never a half-written copy. The live database itself is **not** kept in Google Drive.
+- `CON-7` **If Google Drive isn't available** or the backup to it fails, the app saves the backup in a folder on my laptop instead (outside the project folder, like the database), also keeping the last 10 copies, and warns me, saying why: "Backed up on this laptop only: Google Drive isn't available." Once Drive is available again, the app backs up there the next time I use my list, even if it already made a laptop backup that day. If only the app's backup folder inside Drive is missing, the app creates it; it never creates the Google Drive folder itself. The app can only check that the copy reached the Google Drive folder on my laptop; uploading it to the cloud is Google Drive's job.
+- `CON-8` **Restoring a backup** uses a restore command, so I never copy database files by hand:
   1. Stop the app.
   2. Run the restore command (e.g. `npm run restore`). It lists the backups with their dates, from Google Drive and from the laptop.
   3. Pick one. The command renames the current database file to keep it, then puts the backup in its place. It replaces the whole database, including any working files SQLite keeps next to it.
   4. Start the app and check the list.
 
   Anything changed after that backup is lost, but the replaced file is kept in case I need something from it. A restore also clears all undo history, in every tab and for Claude, and open tabs reload with the restored list.
-- `CON-14` **If the disk fills up**, the app says it couldn't save and keeps everything already saved.
-- `CON-15` **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and I don't merge a change unless they pass. **[OPEN Q6]**
-
-(Limits on field length moved to 3.9.)
-
-**Design notes.** How the app does something, not what it does. Kept here so the builder doesn't have to work it out again:
-
-- Every field has a version number that goes up with each change, including an undo, and never goes down (a restore starts afresh, `CON-13`); a change based on an older version of that field is refused. This is how clashing changes are detected (`REQ-EDIT-17` to `REQ-EDIT-22`).
+- `CON-9` **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and I don't merge a change unless they pass. (Making GitHub block failing merges on a private repository may need a paid plan; to check.) **[OPEN Q6]**
+- `CON-10` **Limits**, to catch mistakes such as pasting a whole web page into a note: title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words). Only the text that is too long is refused: the rest of the change is saved, and the app says the limit. The same goes for a rating outside 1 to 5. The title is the exception, because it's required: a title over 300 characters stops Add, like a blank title, and a too-long edit keeps the old title. The year is a whole number, with no earliest year, because books can be very old. If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → it isn't saved, and I can correct it. Years filled in from TMDB aren't asked about. No limit on the number of items. If the disk fills up, the app says it couldn't save and keeps everything already saved.
 
 ## 7. Build plan
 
@@ -1070,16 +1007,16 @@ The text marks each one where it applies, e.g. **[OPEN Q9]**. Until a question i
 3. **Cinema listings.** Does TMDB have cinema listings at all? If not, cinema is dropped from v1 (`REQ-WATCH-2`). *Blocks slice 2.*
 4. **Bulgaria coverage.** How well does TMDB cover where to watch in Bulgaria? (`REQ-WATCH-1`) *Blocks slice 2.*
 5. **TMDB terms of use.** Read them before relying on TMDB (3.6). *Blocks slice 2.*
-6. **Blocking failing merges.** Making GitHub block failing merges on a private repository may need a paid plan (`CON-15`). *Doesn't block building: until it's answered, I just don't merge a change that fails.*
+6. **Blocking failing merges.** Making GitHub block failing merges on a private repository may need a paid plan (`CON-9`). *Doesn't block building: until it's answered, I just don't merge a change that fails.*
 
 **To decide**
 
 7. **Editing done details.** Decided: yes. The date I watched it, the rating and "would recommend" are in the 3.1 field table, and I can change them later like any field I fill in; the rating stays 1 to 5.
-8. **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-7`).
+8. **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-3`).
 9. **Matched and unmatched movies.** Is a matched "Heat (1995)" a duplicate of an unmatched "Heat" I typed, which has no TMDB year? ***(proposed)*** Yes: when either one has no TMDB year, only titles are compared, and I decide. *Blocks slice 2.*
-10. **"Not verified, pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-8`)? ***(proposed)*** No. When I click the label, the app searches TMDB again, so the matches are up to date. *Blocks slice 2.*
+10. **"Not verified, pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-7`)? ***(proposed)*** No. When I click the label, the app searches TMDB again, so the matches are up to date. *Blocks slice 2.*
 11. **Nudge and undo.** If I answer or skip the nudge while adding an item or marking it done, and then undo, what comes back? ***(proposed)*** Answering or skipping is part of the same change, so undo takes it back too, and the app asks again the next time. *Blocks slice 1b.*
-12. **Limits for year and genre.** Decided: genre 100 characters; the year is a whole number with no fixed latest year, and a future year I type is saved only after I confirm it (`REQ-LIMIT-5`, `REQ-LIMIT-6`).
+12. **Limits for year and genre.** Decided: genre 100 characters; the year is a whole number with no fixed latest year, and a future year I type is saved only after I confirm it (`CON-10`).
 
 **Decided** (kept for the record):
 
