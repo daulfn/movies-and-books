@@ -112,7 +112,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
   2. when I mark it done.
 - `REQ-NUDGE-2` Each time I can answer or **Skip**. After two skips it never asks again for that item.
 - `REQ-NUDGE-3` I can add or change the recommender any time by editing the item, for example if I made a mistake.
-- `REQ-NUDGE-4` If I answered on the first nudge, it never nudges me again.
+- `REQ-NUDGE-4` If I answered on the first nudge, it doesn't ask again while the item has a recommender. If I later clear the recommender, the app asks again when I mark it done.
 
 ### 3.5 Order: my own priority
 
@@ -474,12 +474,12 @@ These become the tests. How to read them:
 - **When** I mark it done
 - **Then** no question appears
 
-**NUDGE-6: Answered once, never asked again** *(slice 1a)* ***(proposed)*** · covers `REQ-NUDGE-4`
+**NUDGE-6: Asked again after I cleared the recommender** *(slice 1a)* · covers `REQ-NUDGE-4`
 
 - **Given** I added "Past Lives" and answered "Anna" when asked who recommended it
 - **And** later I edited the item and cleared the recommender
 - **When** I mark it done
-- **Then** no question appears, and "Past Lives" has no recommender
+- **Then** the app asks "Who recommended this?"
 
 ### ORDER: my priority (3.5)
 
