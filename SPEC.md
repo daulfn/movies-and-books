@@ -737,12 +737,12 @@ These become the tests. How to read them:
 - **When** I press Cmd+Z in the browser
 - **Then** Heat stays on my list with Claude's note, and the app says "Can't undo adding Heat: Claude changed it since."
 
-**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-7`
+**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* · covers `REQ-EDIT-7`
 
 - **Given** in this tab I changed Heat's note 101 times: from "0" to "1", then to "2", and so on up to "101"
 - **When** I press Cmd+Z 100 times
 - **Then** Heat's note is "1"
-- **And** Undo is not offered any more
+- **And** the Undo button is greyed out, and Cmd+Z does nothing, as when there's nothing to undo
 
 **EDIT-26: Each tab undoes only its own changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-9`
 
