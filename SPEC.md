@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **Draft v0.5, for Daniela's review**. Last updated 2026-12-14.
+Status: **Draft v0.5, for Daniela's review**. Last updated 2026-12-15.
 
 This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed. How an AI agent should work with this spec is in CLAUDE.md.
 
@@ -685,7 +685,7 @@ These become the tests. How to read them:
 - **When** I press Cmd+Z in the browser
 - **Then** Heat stays on my list with Claude's note, and the app says "Can't undo adding Heat: Claude changed it since."
 
-**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* · covers `REQ-EDIT-5`
+**EDIT-25: Undo remembers the last 100 changes** *(slice 1b)* ***(proposed)*** · covers `REQ-EDIT-5`
 
 - **Given** in this tab I changed Heat's note 101 times: from "0" to "1", then to "2", and so on up to "101"
 - **When** I press Cmd+Z 100 times
