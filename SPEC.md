@@ -44,7 +44,7 @@ Each requirement has an ID, e.g. `REQ-ADD-3`, so tests, examples and reviews can
 
 ### 3.1 Items
 
-- `REQ-ADD-1` Each item on the list has the fields below, filled in as the table says. **[OPEN Q7]**
+- `REQ-ADD-1` Each item on the list has the fields below, filled in as the table says.
 
 | Field | Who fills it in | Notes |
 | --- | --- | --- |
@@ -55,14 +55,18 @@ Each requirement has an ID, e.g. `REQ-ADD-3`, so tests, examples and reviews can
 | Recommender | Me, optional, **nudged** | Free text: "Anna", "Pivot podcast". See 3.4. |
 | Link | Me, optional | e.g. a YouTube or article URL. |
 | Notes | Me, optional | Anything else: why it was recommended, what it's about. |
+| Date watched / read | Me, optional | Added when I mark it done (3.3), or later. The app never fills it in. |
+| Rating | Me, optional | 1 to 5, whole numbers only. Added when I mark it done (3.3), or later. |
+| Would recommend | Me, optional | Yes or no. Added when I mark it done (3.3), or later. |
 | Where to watch | **The app** (movies) | See 3.6. |
 | Date added | Automatic |  |
 
 - `REQ-ADD-2` **A title is required.** If the title is blank or only spaces, Add does nothing and the app says a title is needed.
-- `REQ-ADD-3` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; for movies matched in TMDB, the year must match too), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. **[OPEN Q8, Q9]**
+- `REQ-ADD-3` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; for movies matched in TMDB, the year must match too), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. **[OPEN Q9]**
 - `REQ-ADD-4` For movies, the duplicate check runs after I pick a match, so it compares TMDB's official title and year, not what I typed.
 - `REQ-ADD-5` When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4).
 - `REQ-ADD-6` If I close the tab before answering them all, nothing is added. The same goes for Claude: if I don't answer its questions, nothing is added.
+- `REQ-ADD-7` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
 
 ### 3.2 Title check: "Did you mean…?"
 
@@ -95,7 +99,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-DONE-1` New items go on the **To watch / read** list.
 - `REQ-DONE-2` Marking an item **done** moves it to the **Done** list. It is not deleted; it stays as my history.
-- `REQ-DONE-3` When marking done, I can *optionally* add: **[OPEN Q7]**
+- `REQ-DONE-3` When marking done, I can *optionally* add (and change them later, like any field I fill in):
   - the date I watched or read it (left blank unless I enter it; the app never fills it in),
   - a rating from 1 to 5 (whole numbers only),
   - "would recommend": yes or no.
@@ -133,7 +137,7 @@ Source: **TMDB** (The Movie Database), a public movie database with an API. Requ
 
 **Editing and deleting**
 
-- `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them. **[OPEN Q7]**
+- `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
 - `REQ-EDIT-2` I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for about 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
 - `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add.
 - `REQ-EDIT-4` A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
@@ -200,10 +204,12 @@ And:
 
 To catch mistakes such as pasting a whole web page into a note.
 
-- `REQ-LIMIT-1` Title 300 characters, recommender 100, link 2,000, notes 10,000 (about 1,500 words). **[OPEN Q12]**
+- `REQ-LIMIT-1` Title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words).
 - `REQ-LIMIT-2` Only the text that is too long is refused: the rest of the change is saved, and the app says the limit. The same goes for a rating outside 1 to 5.
 - `REQ-LIMIT-3` The title is the exception, because it's required: a title over 300 characters stops Add, like a blank title, and a too-long edit keeps the old title.
 - `REQ-LIMIT-4` No limit on the number of items.
+- `REQ-LIMIT-5` The year is a whole number. Anything else is refused, as in `REQ-LIMIT-2`. There is no earliest year, because books can be very old.
+- `REQ-LIMIT-6` If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → the year isn't saved, and I can correct it. Years filled in from TMDB aren't asked about.
 
 ## 4. Examples (acceptance criteria)
 
@@ -292,6 +298,18 @@ These become the tests. How to read them:
 - **Given** I'm adding an item
 - **When** I paste a title longer than 300 characters and click Add
 - **Then** nothing is added, and the app says titles can be up to 300 characters
+
+**ADD-13: Moving back an item that's already on To watch / read** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-7`
+
+- **Given** "Heat" is on Done, and another "Heat" is on To watch / read
+- **When** I move the done "Heat" back and answer No
+- **Then** the app said "Heat" is already on To watch / read, and the done "Heat" stays on Done
+
+**ADD-14: Renaming to a title already on my list** *(slice 1a)* ***(proposed)*** · covers `REQ-ADD-7`
+
+- **Given** the books "Piranesi" and "Piranesy" are on To watch / read
+- **When** I change "Piranesy" to "Piranesi" and answer Yes
+- **Then** the app said "Piranesi" is already on To watch / read, and both items are now called "Piranesi"
 
 ### TITLE: title check (3.2)
 
@@ -751,6 +769,19 @@ These become the tests. How to read them:
 - **When** I paste a title longer than 300 characters into its title and leave the field
 - **Then** the title is "Heat" again, and the app says titles can be up to 300 characters
 
+**EDIT-30: A year in the future** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-6`
+
+- **Given** "Dune: Part Three" is on my list as a movie not matched in TMDB, with no year, and it's 2026
+- **When** I type the year 2028 and leave the field
+- **Then** the app asks "This year is in the future. Are you sure?"
+- **And** when I answer Yes, the year is 2028, shown "typed by me"
+
+**EDIT-31: A year that isn't a number** *(slice 1a)* ***(proposed)*** · covers `REQ-LIMIT-5`
+
+- **Given** "Piranesi" is on my list with no year
+- **When** I type "abc" as its year and leave the field
+- **Then** the year stays blank, and the app says the year must be a whole number
+
 ### DATA: saving and backup (section 6)
 
 **DATA-1: Survives a restart** *(slice 1a)* · covers `CON-4`
@@ -1043,12 +1074,12 @@ The text marks each one where it applies, e.g. **[OPEN Q7]**. Until a question i
 
 **To decide**
 
-7. **Editing done details.** Can I edit the date I watched it, the rating and "would recommend" after marking an item done? They aren't in the 3.1 field table, and `REQ-EDIT-1` covers only fields in that table. ***(proposed)*** Yes, like any field I fill in: add them to the 3.1 table, with the same 1–5 rule for the rating. *Blocks slice 1a.*
-8. **Duplicates other than adding.** `REQ-ADD-3` only covers adding. What happens when a change makes an item match another one: I rename it, change its type, or move it back from Done while the same title is on To watch / read? ***(proposed)*** The same question as when adding; No cancels the change. *Blocks slice 1a.*
+7. **Editing done details.** Decided: yes. The date I watched it, the rating and "would recommend" are in the 3.1 field table, and I can change them later like any field I fill in; the rating stays 1 to 5.
+8. **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-7`).
 9. **Matched and unmatched movies.** Is a matched "Heat (1995)" a duplicate of an unmatched "Heat" I typed, which has no TMDB year? ***(proposed)*** Yes: when either one has no TMDB year, only titles are compared, and I decide. *Blocks slice 2.*
 10. **"Not verified, pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-8`)? ***(proposed)*** No. When I click the label, the app searches TMDB again, so the matches are up to date. *Blocks slice 2.*
 11. **Nudge and undo.** If I answer or skip the nudge while adding an item or marking it done, and then undo, what comes back? ***(proposed)*** Answering or skipping is part of the same change, so undo takes it back too, and the app asks again the next time. *Blocks slice 1b.*
-12. **Limits for year and genre.** 3.9 sets no limits for them. ***(proposed)*** Year: a whole number, at most next year (books can be very old, so no lower limit). Genre: 100 characters. *Blocks slice 1a.*
+12. **Limits for year and genre.** Decided: genre 100 characters; the year is a whole number with no fixed latest year, and a future year I type is saved only after I confirm it (`REQ-LIMIT-5`, `REQ-LIMIT-6`).
 
 **Decided** (kept for the record):
 
