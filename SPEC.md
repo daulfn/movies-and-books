@@ -1060,7 +1060,7 @@ Each constraint has an ID, e.g. `CON-4`, like the requirements in section 3.
 
 ## 8. Open questions
 
-The text marks each one where it applies, e.g. **[OPEN Q7]**. Until a question is answered, that part isn't built: whoever builds it asks instead of guessing. Each question says which slice it blocks. Suggested answers are ***(proposed)*** until Daniela approves them.
+The text marks each one where it applies, e.g. **[OPEN Q9]**. Until a question is answered, that part isn't built: whoever builds it asks instead of guessing. Each question says which slice it blocks. Suggested answers are ***(proposed)*** until Daniela approves them.
 
 1. **App display name.** What the app calls itself on screen. Not urgent.
 2. **Where to watch for non-movies.** YouTube videos already have a link; books need a different source. Deferred.
