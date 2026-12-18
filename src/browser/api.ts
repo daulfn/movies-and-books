@@ -1,6 +1,6 @@
 import { cutToLimit } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, Direction, DoneExtras, EditableField, Lists, NewItem, Outcome,
+  ConfirmableQuestion, DoneExtras, EditableField, Lists, NewItem, Outcome, Place,
 } from "../shared/types.ts";
 
 /** A change that wasn't saved, with a message that says why. */
@@ -50,7 +50,7 @@ export function createApi(baseUrl = "", send: typeof fetch = (...args) => fetch(
     markDone: (id: number, extras: DoneExtras) => inOrder<Outcome>("POST", `items/${id}/done`, extras),
     moveBack: (id: number, confirmed: ConfirmableQuestion[]) =>
       inOrder<Outcome>("POST", `items/${id}/move-back`, { confirmed }),
-    move: (id: number, direction: Direction) => inOrder<Outcome>("POST", `items/${id}/move`, { direction }),
+    move: (id: number, place: Place) => inOrder<Outcome>("POST", `items/${id}/move`, { place }),
     delete: (id: number) => inOrder<Outcome>("DELETE", `items/${id}`),
 
     /**

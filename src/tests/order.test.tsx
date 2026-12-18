@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import {
-  app, click, clock, closeTab, DONE, expectTitles, given, givenDone, openTab, settled, TO_WATCH_READ,
+  app, click, clock, closeTab, DONE, drag, dragPast, expectMessage, expectTitles, given, givenDone, openTab, reopenTab, row, settled,
+  TO_WATCH_READ,
 } from "./harness.tsx";
 
 let ids: number[];
@@ -13,9 +14,9 @@ beforeEach(() => {
 // Covers REQ-ORDER-2
 test("ORDER-1: Move an item up", async () => {
   await openTab();
-  await click("C", "Move up");
+  await drag("C", "B");
   await expectTitles(TO_WATCH_READ, ["A", "C", "B"]);
-  await click("C", "Move up");
+  await drag("C", "A");
   await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
   await closeTab();
   await app.restart();
@@ -26,17 +27,17 @@ test("ORDER-1: Move an item up", async () => {
 // Covers REQ-ORDER-2
 test("ORDER-2: Move an item down", async () => {
   await openTab();
-  await click("A", "Move down");
+  await drag("A", "B");
   await expectTitles(TO_WATCH_READ, ["B", "A", "C"]);
 });
 
 // Covers REQ-ORDER-2
 test("ORDER-3: Top item can't go higher", async () => {
   await openTab();
-  await click("A", "Move up");
+  await dragPast("A", "top");
   await settled();
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
-  expect(screen.getByRole("status").textContent).toBe("");
+  expect(screen.getByRole("status", { name: "Messages" }).textContent).toBe("");
 });
 
 // Covers REQ-ORDER-4
@@ -52,10 +53,10 @@ test("ORDER-4: Done list is newest at the bottom", async () => {
 // Covers REQ-ORDER-2
 test("ORDER-5: Bottom item can't go lower", async () => {
   await openTab();
-  await click("C", "Move down");
+  await dragPast("C", "bottom");
   await settled();
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
-  expect(screen.getByRole("status").textContent).toBe("");
+  expect(screen.getByRole("status", { name: "Messages" }).textContent).toBe("");
 });
 
 // --- Requirements without an example of their own ---
@@ -65,4 +66,33 @@ test("an item can go straight to the top", async () => {
   await openTab();
   await click("C", "Move to top");
   await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+});
+
+// Covers REQ-ORDER-2
+test("an item can be dragged past several others, up or down, and the order is saved", async () => {
+  given({ title: "D" });
+  await openTab();
+  await drag("D", "B");
+  await expectTitles(TO_WATCH_READ, ["A", "D", "B", "C"]);
+  await drag("A", "C");
+  await expectTitles(TO_WATCH_READ, ["D", "B", "C", "A"]);
+  await reopenTab();
+  await expectTitles(TO_WATCH_READ, ["D", "B", "C", "A"]);
+});
+
+// Covers REQ-ORDER-2, CON-10
+test("a move that can't be saved goes back to where it was", async () => {
+  await openTab();
+  app.database.exec("PRAGMA query_only = ON");
+  await drag("C", "A");
+  await expectMessage("Couldn’t save: something went wrong.");
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+});
+
+// Covers REQ-ORDER-4
+test("items on Done can't be dragged", async () => {
+  givenDone(ids[0]!);
+  await openTab();
+  expect(within(row("A", DONE)).queryByRole("button", { name: "Drag to move A" })).toBeNull();
+  expect(within(row("B")).getByRole("button", { name: "Drag to move B" })).toBeTruthy();
 });

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect } from "vitest";
 import { createApi } from "../browser/api.ts";
@@ -122,7 +122,7 @@ export async function expectQuestion(text: string | RegExp) {
 }
 
 export async function expectMessage(text: string) {
-  await waitFor(() => expect(screen.getByRole("status").textContent).toContain(text));
+  await waitFor(() => expect(screen.getByRole("status", { name: "Messages" }).textContent).toContain(text));
 }
 
 // --- What I do ---
@@ -159,6 +159,47 @@ export async function add(fields: Record<string, string>) {
 
 export async function click(title: string, button: string, list: ListName = TO_WATCH_READ) {
   await user.click(within(row(title, list)).getByRole("button", { name: button }));
+}
+
+const ROW_HEIGHT = 100;
+
+/** jsdom doesn't lay out the page, so pretend every row on To watch / read is 100 pixels high. */
+function pretendLayout() {
+  const rows = [...screen.getByRole("region", { name: TO_WATCH_READ }).querySelectorAll("li")];
+  rows.forEach((element, index) => {
+    element.getBoundingClientRect = () => new DOMRect(0, index * ROW_HEIGHT, 500, ROW_HEIGHT);
+  });
+  return rows;
+}
+
+async function dragBy(title: string, distance: (from: number, count: number) => number) {
+  const rows = pretendLayout();
+  const from = rows.indexOf(row(title) as HTMLLIElement);
+  const handle = within(row(title)).getByRole("button", { name: `Drag to move ${title}` });
+  const start = from * ROW_HEIGHT + ROW_HEIGHT / 2;
+  const end = start + distance(from, rows.length);
+  const pointer = (y: number) => ({ clientX: 10, clientY: y, isPrimary: true, button: 0, pointerId: 1 });
+  const step = async (action: () => void) => {
+    await act(async () => {
+      action();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  await step(() => fireEvent.pointerDown(handle, pointer(start)));
+  await step(() => fireEvent.pointerMove(document, pointer((start + end) / 2)));
+  await step(() => fireEvent.pointerMove(document, pointer(end)));
+  await step(() => fireEvent.pointerUp(document, pointer(end)));
+}
+
+/** Drags an item and drops it where another one is. */
+export async function drag(title: string, onto: string) {
+  const target = pretendLayout().indexOf(row(onto) as HTMLLIElement);
+  await dragBy(title, (from) => (target - from) * ROW_HEIGHT);
+}
+
+/** Drags an item beyond the first or last one. */
+export async function dragPast(title: string, end: "top" | "bottom") {
+  await dragBy(title, (from, count) => (end === "top" ? -(from + 1) : count - from) * ROW_HEIGHT);
 }
 
 /** Marks an item done. "Watched" opens the date and rating form, and "Watched" again finishes. */

@@ -1,7 +1,7 @@
 import type {
-  ConfirmableQuestion, Direction, DoneExtras, EditableField, Item, Lists, NewItem, Outcome,
+  ConfirmableQuestion, DoneExtras, EditableField, Item, Lists, NewItem, Outcome, Place,
 } from "../shared/types.ts";
-import { FUTURE_YEAR_QUESTION } from "../shared/rules.ts";
+import { FUTURE_YEAR_QUESTION, withMoved } from "../shared/rules.ts";
 import { type Api, NotSaved } from "./api.ts";
 import type { Question } from "./QuestionDialog.tsx";
 
@@ -11,6 +11,8 @@ interface Screen {
   ask(question: Pick<Question, "kind" | "text" | "title">): Promise<string | null>;
   say(about: string, messages: string[]): void;
   show(lists: Lists): void;
+  /** Changes what's on screen before it's saved. */
+  showMeanwhile(update: (current: Lists) => Lists): void;
 }
 
 /** "not made": the old value stands. "failed": it couldn't be saved, so what I typed stays on screen. */
@@ -19,7 +21,7 @@ export type Result = "saved" | "not made" | "failed";
 export type Changes = ReturnType<typeof createChanges>;
 
 /** Every change I can make in the browser, with the questions and messages that go with it. */
-export function createChanges({ api, ask, say, show }: Screen) {
+export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
   const askYesNo = async (text: string) => (await ask({ kind: "yes or no", text })) === "Yes";
 
   async function change(about: string, make: () => Promise<Result>): Promise<Result> {
@@ -104,9 +106,20 @@ export function createChanges({ api, ask, say, show }: Screen) {
         return "saved";
       }),
 
-    move: (item: Item, direction: Direction) =>
+    /** Shows the new order at once, so a dropped item doesn't jump back while it's being saved. */
+    move: (item: Item, place: Place) =>
       change(`${item.id}`, async () => {
-        show((await api.move(item.id, direction)).lists);
+        let before: Item[] = [];
+        showMeanwhile((current) => {
+          before = current.toWatchRead;
+          return { ...current, toWatchRead: withMoved(current.toWatchRead, item.id, place) };
+        });
+        try {
+          show((await api.move(item.id, place)).lists);
+        } catch (error) {
+          showMeanwhile((current) => ({ ...current, toWatchRead: before }));
+          throw error;
+        }
         return "saved";
       }),
 

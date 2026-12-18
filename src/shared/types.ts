@@ -75,4 +75,5 @@ export type Outcome =
   | { result: "question"; about: ConfirmableQuestion; question: string; lists: Lists }
   | { result: "refused"; messages: string[]; lists: Lists };
 
-export type Direction = "up" | "down" | "top";
+/** Where to move an item on To watch / read: straight to the top, or next to another item. */
+export type Place = "top" | { side: "above" | "below"; of: number };

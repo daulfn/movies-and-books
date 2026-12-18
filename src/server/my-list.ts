@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   cutToLimit, FUTURE_YEAR_QUESTION, hasLimit, isFutureYear, isWholeNumber, limitMessage,
+  withMoved,
 } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, Direction, DoneExtras, EditableField, Item, ListName, Lists, NewItem, Outcome, Type,
+  ConfirmableQuestion, DoneExtras, EditableField, Item, ListName, Lists, NewItem, Outcome, Place, Type,
   WouldRecommend,
 } from "../shared/types.ts";
 
@@ -154,21 +155,17 @@ export class MyList {
   }
 
   /** Moves an item on To watch / read, using the saved order. */
-  move(id: number, direction: Direction): Outcome {
+  move(id: number, place: Place): Outcome {
     return this.#change(() => {
-      const row = this.#row(id);
-      const order = this.#rows().filter(({ isDone }) => !isDone);
-      const index = order.findIndex((other) => other.id === id);
-      const target = order[{ up: index - 1, down: index + 1, top: 0 }[direction]];
-      if (row.isDone || !target || target.id === id) return this.#saved(id);
-
+      this.#row(id);
+      const before = this.#rows().filter(({ isDone }) => !isDone);
+      const after = withMoved(before, id, place);
       const setPosition = this.#database.prepare("UPDATE items SET position = ? WHERE id = ?");
-      if (direction === "top") {
-        setPosition.run(target.position - 1, id);
-      } else {
-        setPosition.run(target.position, id);
-        setPosition.run(row.position, target.id);
-      }
+      // The same positions as before, handed out in the new order.
+      before.forEach(({ position }, index) => {
+        const row = after[index]!;
+        if (row.position !== position) setPosition.run(position, row.id);
+      });
       return this.#saved(id);
     });
   }

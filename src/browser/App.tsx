@@ -5,6 +5,7 @@ import type { Api } from "./api.ts";
 import { createChanges } from "./changes.ts";
 import { ItemRow } from "./ItemRow.tsx";
 import { type Question, QuestionDialog } from "./QuestionDialog.tsx";
+import { SortableItems } from "./SortableItems.tsx";
 
 export function App({ api }: { api: Api }) {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -31,7 +32,17 @@ export function App({ api }: { api: Api }) {
     [],
   );
 
-  const changes = useMemo(() => createChanges({ api, ask, say, show: setLists }), [api, ask, say]);
+  const changes = useMemo(
+    () =>
+      createChanges({
+        api,
+        ask,
+        say,
+        show: setLists,
+        showMeanwhile: (update) => setLists((current) => current && update(current)),
+      }),
+    [api, ask, say],
+  );
 
   useEffect(() => {
     let closed = false;
@@ -53,7 +64,7 @@ export function App({ api }: { api: Api }) {
 
   return (
     <>
-      <div role="status" className="messages">
+      <div role="status" aria-label="Messages" className="messages">
         {shownMessages.map(([about, texts]) => (
           <div key={about} className="message">
             <div>
@@ -78,11 +89,13 @@ export function App({ api }: { api: Api }) {
             <section aria-label="To watch / read">
               <h2>To watch / read</h2>
               {lists.toWatchRead.length === 0 && <p className="empty">Nothing here yet.</p>}
-              <ol>
-                {lists.toWatchRead.map((item) => (
-                  <ItemRow key={item.id} item={item} isDone={false} changes={changes} />
-                ))}
-              </ol>
+              <SortableItems items={lists.toWatchRead} changes={changes}>
+                <ol>
+                  {lists.toWatchRead.map((item) => (
+                    <ItemRow key={item.id} item={item} isDone={false} changes={changes} />
+                  ))}
+                </ol>
+              </SortableItems>
             </section>
             <section aria-label="Done">
               <h2>Done</h2>

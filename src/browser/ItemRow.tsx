@@ -1,3 +1,4 @@
+import { useSortable } from "@dnd-kit/sortable";
 import { useState } from "react";
 import type { Item, Type } from "../shared/types.ts";
 import type { Changes } from "./changes.ts";
@@ -22,12 +23,36 @@ interface Props {
 
 export function ItemRow({ item, isDone, changes }: Props) {
   const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
+  // Only items on To watch / read can be dragged. Done is in the order I finished things.
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    disabled: isDone,
+  });
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
 
   return (
-    <li>
-      <h3>{item.title}</h3>
+    <li
+      ref={setNodeRef}
+      className={isDragging ? "dragging" : undefined}
+      style={transform ? { transform: `translateY(${transform.y}px)`, transition } : undefined}
+    >
+      <div className="top">
+        <h3>{item.title}</h3>
+        {!isDone && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            className="handle"
+            aria-label={`Drag to move ${item.title}`}
+            title="Drag to move"
+          >
+            ⠿
+          </button>
+        )}
+      </div>
       <p className="details">
         <span className="type">{item.type}</span>
         {item.year && <span>{item.year} (typed by me)</span>}
@@ -81,17 +106,6 @@ export function ItemRow({ item, isDone, changes }: Props) {
             <>
               <button type="button" className="main" onClick={() => setOpen("done form")}>
                 {doneWord}
-              </button>
-              <button type="button" aria-label="Move up" title="Move up" onClick={() => void changes.move(item, "up")}>
-                ↑
-              </button>
-              <button
-                type="button"
-                aria-label="Move down"
-                title="Move down"
-                onClick={() => void changes.move(item, "down")}
-              >
-                ↓
               </button>
               <button type="button" onClick={() => void changes.move(item, "top")}>
                 Move to top

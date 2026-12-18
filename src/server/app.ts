@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  type ConfirmableQuestion, type Direction, EDITABLE_FIELDS, type EditableField, type NewItem, type Type, TYPES,
+  type ConfirmableQuestion, EDITABLE_FIELDS, type EditableField, type NewItem, type Place, type Type, TYPES,
 } from "../shared/types.ts";
 import { freeBytesNextTo, isDiskFull, openDatabase } from "./database.ts";
 import { isWouldRecommend, MyList, NoSuchItem } from "./my-list.ts";
@@ -102,7 +102,7 @@ function handle(myList: MyList, request: string, body: Record<string, unknown>) 
     case "POST move-back":
       return myList.moveBack(id, confirmed(body));
     case "POST move":
-      return myList.move(id, direction(body.direction));
+      return myList.move(id, place(body.place));
     default:
       throw new BadRequest(`unknown request: ${request}`);
   }
@@ -121,9 +121,13 @@ function type(value: unknown): Type {
   return found;
 }
 
-function direction(value: unknown): Direction {
-  if (value === "up" || value === "down" || value === "top") return value;
-  throw new BadRequest("unknown direction");
+function place(value: unknown): Place {
+  if (value === "top") return value;
+  if (typeof value === "object" && value !== null && "side" in value && "of" in value) {
+    const { side, of } = value;
+    if ((side === "above" || side === "below") && typeof of === "number") return { side, of };
+  }
+  throw new BadRequest("unknown place");
 }
 
 function confirmed(body: Record<string, unknown>): ConfirmableQuestion[] {
