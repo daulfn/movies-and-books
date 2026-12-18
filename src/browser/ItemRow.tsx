@@ -1,0 +1,116 @@
+import { useState } from "react";
+import type { Item, Type } from "../shared/types.ts";
+import type { Changes } from "./changes.ts";
+import { DoneForm } from "./DoneForm.tsx";
+import { EditPanel } from "./EditPanel.tsx";
+import { webAddress } from "./web-address.ts";
+
+/** The type's own word for done. */
+const DONE_WORDS: Record<Type, string> = {
+  Movie: "Watched",
+  Video: "Watched",
+  Podcast: "Watched",
+  Book: "Read",
+  Other: "Done",
+};
+
+interface Props {
+  item: Item;
+  isDone: boolean;
+  changes: Changes;
+}
+
+export function ItemRow({ item, isDone, changes }: Props) {
+  const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
+  const address = webAddress(item.link);
+  const doneWord = DONE_WORDS[item.type];
+
+  return (
+    <li>
+      <h3>{item.title}</h3>
+      <p className="details">
+        <span className="type">{item.type}</span>
+        {item.year && <span>{item.year} (typed by me)</span>}
+        {item.genre && <span>{item.genre} (typed by me)</span>}
+        {item.recommender && <span>Recommended by {item.recommender}</span>}
+        {item.type === "Movie" && <span className="label">not checked yet</span>}
+      </p>
+      {item.link && (
+        <p className="link">
+          {address ? (
+            <a href={address} target="_blank" rel="noreferrer">
+              {item.link}
+            </a>
+          ) : (
+            item.link
+          )}
+        </p>
+      )}
+      {item.notes && <p className="notes">{item.notes}</p>}
+      {isDone && (
+        <dl>
+          <div>
+            <dt>Date watched / read</dt>
+            <dd>{item.dateWatchedRead}</dd>
+          </div>
+          <div>
+            <dt>Rating</dt>
+            <dd>{item.rating}</dd>
+          </div>
+          <div>
+            <dt>Would recommend</dt>
+            <dd>{item.wouldRecommend}</dd>
+          </div>
+        </dl>
+      )}
+
+      {open === "done form" ? (
+        <DoneForm
+          item={item}
+          doneWord={doneWord}
+          onCancel={() => setOpen("nothing")}
+          onFinish={(extras) => changes.markDone(item, extras)}
+        />
+      ) : (
+        <div className="buttons">
+          {isDone ? (
+            <button type="button" onClick={() => void changes.moveBack(item)}>
+              Move back to To watch / read
+            </button>
+          ) : (
+            <>
+              <button type="button" className="main" onClick={() => setOpen("done form")}>
+                {doneWord}
+              </button>
+              <button type="button" aria-label="Move up" title="Move up" onClick={() => void changes.move(item, "up")}>
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label="Move down"
+                title="Move down"
+                onClick={() => void changes.move(item, "down")}
+              >
+                ↓
+              </button>
+              <button type="button" onClick={() => void changes.move(item, "top")}>
+                Move to top
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-expanded={open === "edit"}
+            onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
+          >
+            {open === "edit" ? "Close" : "Edit"}
+          </button>
+          <button type="button" onClick={() => void changes.delete(item)}>
+            Delete
+          </button>
+        </div>
+      )}
+      {open === "edit" && <EditPanel item={item} isDone={isDone} changes={changes} />}
+    </li>
+  );
+}
