@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "vitest";
 import { screen, within } from "@testing-library/react";
 import {
-  app, click, clock, closeTab, DONE, drag, dragPast, expectMessage, expectTitles, given, givenDone, openTab, reopenTab, row, settled,
+  animations, app, click, clock, closeTab, DONE, drag, dragPast, expectMessage, expectTitles, given, givenDone, motion, openTab, pretendLayout, reopenTab, row, settled,
   TO_WATCH_READ,
 } from "./harness.tsx";
 
@@ -141,4 +141,39 @@ test("the grip and the move buttons are together in one group", async () => {
     .getAllByRole("button")
     .map((button) => button.getAttribute("aria-label") ?? button.textContent);
   expect(names).toEqual(["Move to top", "Move to bottom", "Drag to move B"]);
+});
+
+const slides = () =>
+  animations.filter(({ from }) => from.transform).map(({ title, from }) => `${title} from ${from.transform}`);
+const highlighted = () => animations.filter(({ from }) => from.backgroundColor).map(({ title }) => title);
+
+// Asked for by Daniela on 2026-12-18
+test("after Move to top, the cards slide to their new places and the moved one is highlighted", async () => {
+  await openTab();
+  pretendLayout();
+  await click("C", "Move to top");
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await settled();
+  expect(slides()).toEqual(["C from translateY(200px)", "A from translateY(-100px)", "B from translateY(-100px)"]);
+  expect(highlighted()).toEqual(["C"]);
+});
+
+// Asked for by Daniela on 2026-12-18
+test("with “reduce motion” on, the moved card is highlighted but nothing slides", async () => {
+  motion.reduced = true;
+  await openTab();
+  pretendLayout();
+  await click("A", "Move to bottom");
+  await expectTitles(TO_WATCH_READ, ["B", "C", "A"]);
+  expect(slides()).toEqual([]);
+  expect(highlighted()).toEqual(["A"]);
+});
+
+// Asked for by Daniela on 2026-12-18
+test("a dragged card is already in place, so nothing slides", async () => {
+  await openTab();
+  await drag("C", "A");
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await settled();
+  expect(animations).toEqual([]);
 });

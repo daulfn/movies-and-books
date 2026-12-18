@@ -21,10 +21,12 @@ interface Props {
   /** At the top or bottom of To watch / read, so it can't go further that way. */
   isFirst?: boolean;
   isLast?: boolean;
+  /** Moves the item straight to the top or bottom. */
+  onMove?(place: "top" | "bottom"): void;
   changes: Changes;
 }
 
-export function ItemRow({ item, isDone, isFirst, isLast, changes }: Props) {
+export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Props) {
   const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -45,12 +47,12 @@ export function ItemRow({ item, isDone, isFirst, isLast, changes }: Props) {
         {!isDone && (
           <div role="group" aria-label={`Move ${item.title}`} className="move">
             {!isFirst && (
-              <button type="button" onClick={() => void changes.move(item, "top")}>
+              <button type="button" onClick={() => onMove?.("top")}>
                 Move to top
               </button>
             )}
             {!isLast && (
-              <button type="button" onClick={() => void changes.move(item, "bottom")}>
+              <button type="button" onClick={() => onMove?.("bottom")}>
                 Move to bottom
               </button>
             )}

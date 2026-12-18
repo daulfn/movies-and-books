@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lists } from "../shared/types.ts";
 import { AddForm } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
@@ -6,6 +6,7 @@ import { createChanges } from "./changes.ts";
 import { ItemRow } from "./ItemRow.tsx";
 import { type Question, QuestionDialog } from "./QuestionDialog.tsx";
 import { SortableItems } from "./SortableItems.tsx";
+import { useSlide } from "./useSlide.ts";
 
 export function App({ api }: { api: Api }) {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -59,6 +60,9 @@ export function App({ api }: { api: Api }) {
     };
   }, [api, say]);
 
+  const toWatchReadList = useRef<HTMLOListElement>(null);
+  const slideNext = useSlide(toWatchReadList, lists?.toWatchRead);
+
   const question = questions[0];
   const shownMessages = Object.entries(messages).filter(([, texts]) => texts.length > 0);
 
@@ -90,7 +94,7 @@ export function App({ api }: { api: Api }) {
               <h2>To watch / read</h2>
               {lists.toWatchRead.length === 0 && <p className="empty">Nothing here yet.</p>}
               <SortableItems items={lists.toWatchRead} changes={changes}>
-                <ol>
+                <ol ref={toWatchReadList}>
                   {lists.toWatchRead.map((item, index) => (
                     <ItemRow
                       key={item.id}
@@ -98,6 +102,10 @@ export function App({ api }: { api: Api }) {
                       isDone={false}
                       isFirst={index === 0}
                       isLast={index === lists.toWatchRead.length - 1}
+                      onMove={(place) => {
+                        slideNext(index);
+                        void changes.move(item, place);
+                      }}
                       changes={changes}
                     />
                   ))}

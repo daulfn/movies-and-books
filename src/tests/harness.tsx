@@ -21,7 +21,19 @@ let requests: Promise<unknown>[] = [];
 export let user: ReturnType<typeof userEvent.setup>;
 export const clock = { now: new Date() };
 
+/** The animations played so far. jsdom can't play them, so they're only written down. */
+export let animations: { title: string; from: Keyframe }[] = [];
+export const motion = { reduced: false };
+
 beforeEach(async () => {
+  animations = [];
+  motion.reduced = false;
+  Element.prototype.animate = function (keyframes) {
+    const [from] = keyframes as Keyframe[];
+    animations.push({ title: this.querySelector("h3")!.textContent, from: from! });
+    return { cancel() {} } as Animation;
+  };
+  window.matchMedia = () => ({ matches: motion.reduced }) as MediaQueryList;
   folder = mkdtempSync(join(tmpdir(), "movies-and-books-test-"));
   clock.now = new Date("2026-12-18T12:00:00Z");
   user = userEvent.setup();
@@ -164,10 +176,13 @@ export async function click(title: string, button: string, list: ListName = TO_W
 const ROW_HEIGHT = 100;
 
 /** jsdom doesn't lay out the page, so pretend every row on To watch / read is 100 pixels high. */
-function pretendLayout() {
+export function pretendLayout() {
   const rows = [...screen.getByRole("region", { name: TO_WATCH_READ }).querySelectorAll("li")];
-  rows.forEach((element, index) => {
-    element.getBoundingClientRect = () => new DOMRect(0, index * ROW_HEIGHT, 500, ROW_HEIGHT);
+  rows.forEach((element) => {
+    element.getBoundingClientRect = () => {
+      const index = [...element.parentElement!.children].indexOf(element);
+      return new DOMRect(0, index * ROW_HEIGHT, 500, ROW_HEIGHT);
+    };
   });
   return rows;
 }
