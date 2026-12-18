@@ -122,7 +122,7 @@ function type(value: unknown): Type {
 }
 
 function place(value: unknown): Place {
-  if (value === "top") return value;
+  if (value === "top" || value === "bottom") return value;
   if (typeof value === "object" && value !== null && "side" in value && "of" in value) {
     const { side, of } = value;
     if ((side === "above" || side === "below") && typeof of === "number") return { side, of };

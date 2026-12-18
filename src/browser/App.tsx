@@ -91,8 +91,15 @@ export function App({ api }: { api: Api }) {
               {lists.toWatchRead.length === 0 && <p className="empty">Nothing here yet.</p>}
               <SortableItems items={lists.toWatchRead} changes={changes}>
                 <ol>
-                  {lists.toWatchRead.map((item) => (
-                    <ItemRow key={item.id} item={item} isDone={false} changes={changes} />
+                  {lists.toWatchRead.map((item, index) => (
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      isDone={false}
+                      isFirst={index === 0}
+                      isLast={index === lists.toWatchRead.length - 1}
+                      changes={changes}
+                    />
                   ))}
                 </ol>
               </SortableItems>

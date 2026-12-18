@@ -31,10 +31,12 @@ export function limitMessage(field: keyof typeof LIMITS): string {
 export function withMoved<T extends { id: number }>(list: T[], id: number, place: Place): T[] {
   const item = list.find((other) => other.id === id);
   const others = list.filter((other) => other.id !== id);
-  const target = place === "top" ? 0 : others.findIndex((other) => other.id === place.of);
-  if (!item || target === -1) return list;
-  const index = place !== "top" && place.side === "below" ? target + 1 : target;
-  return others.toSpliced(index, 0, item);
+  if (!item) return list;
+  if (place === "top") return [item, ...others];
+  if (place === "bottom") return [...others, item];
+  const target = others.findIndex((other) => other.id === place.of);
+  if (target === -1) return list;
+  return others.toSpliced(place.side === "below" ? target + 1 : target, 0, item);
 }
 
 export const FUTURE_YEAR_QUESTION = "This year is in the future. Are you sure?";

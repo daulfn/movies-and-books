@@ -18,10 +18,13 @@ const DONE_WORDS: Record<Type, string> = {
 interface Props {
   item: Item;
   isDone: boolean;
+  /** At the top or bottom of To watch / read, so it can't go further that way. */
+  isFirst?: boolean;
+  isLast?: boolean;
   changes: Changes;
 }
 
-export function ItemRow({ item, isDone, changes }: Props) {
+export function ItemRow({ item, isDone, isFirst, isLast, changes }: Props) {
   const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -107,9 +110,16 @@ export function ItemRow({ item, isDone, changes }: Props) {
               <button type="button" className="main" onClick={() => setOpen("done form")}>
                 {doneWord}
               </button>
-              <button type="button" onClick={() => void changes.move(item, "top")}>
-                Move to top
-              </button>
+              {!isFirst && (
+                <button type="button" onClick={() => void changes.move(item, "top")}>
+                  Move to top
+                </button>
+              )}
+              {!isLast && (
+                <button type="button" onClick={() => void changes.move(item, "bottom")}>
+                  Move to bottom
+                </button>
+              )}
             </>
           )}
           <button
