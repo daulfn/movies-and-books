@@ -59,14 +59,41 @@ test("ORDER-5: Bottom item can't go lower", async () => {
   expect(screen.getByRole("status", { name: "Messages" }).textContent).toBe("");
 });
 
-// --- Requirements without an example of their own ---
-
 // Covers REQ-ORDER-2
-test("an item can go straight to the top", async () => {
+test("ORDER-7: Straight to the top or bottom", async () => {
   await openTab();
   await click("C", "Move to top");
   await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await settled();
+  await reopenTab();
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await click("C", "Move to bottom");
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+  await settled();
+  await reopenTab();
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
 });
+
+/** The "Move to…" buttons on an item's card. */
+function moveButtons(title: string) {
+  return within(row(title))
+    .queryAllByRole("button", { name: /^Move to/ })
+    .map((button) => button.textContent);
+}
+
+// Covers REQ-ORDER-2
+test("ORDER-8: No button that does nothing", async () => {
+  await openTab();
+  expect(moveButtons("A")).toEqual(["Move to bottom"]);
+  expect(moveButtons("B")).toEqual(["Move to top", "Move to bottom"]);
+  expect(moveButtons("C")).toEqual(["Move to top"]);
+  await click("C", "Move to top");
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  expect(moveButtons("C")).toEqual(["Move to bottom"]);
+  expect(moveButtons("B")).toEqual(["Move to top"]);
+});
+
+// --- Requirements without an example of their own ---
 
 // Covers REQ-ORDER-2
 test("an item can be dragged past several others, up or down, and the order is saved", async () => {
@@ -95,34 +122,6 @@ test("items on Done can't be dragged", async () => {
   await openTab();
   expect(within(row("A", DONE)).queryByRole("button", { name: "Drag to move A" })).toBeNull();
   expect(within(row("B")).getByRole("button", { name: "Drag to move B" })).toBeTruthy();
-});
-
-/** The "Move to…" buttons on an item's card. */
-function moveButtons(title: string) {
-  return within(row(title))
-    .queryAllByRole("button", { name: /^Move to/ })
-    .map((button) => button.textContent);
-}
-
-// Asked for by Daniela on 2026-12-18
-test("an item can go straight to the bottom", async () => {
-  await openTab();
-  await click("A", "Move to bottom");
-  await expectTitles(TO_WATCH_READ, ["B", "C", "A"]);
-  await reopenTab();
-  await expectTitles(TO_WATCH_READ, ["B", "C", "A"]);
-});
-
-// Asked for by Daniela on 2026-12-18
-test("the top card can't move to the top, nor the bottom card to the bottom", async () => {
-  await openTab();
-  expect(moveButtons("A")).toEqual(["Move to bottom"]);
-  expect(moveButtons("B")).toEqual(["Move to top", "Move to bottom"]);
-  expect(moveButtons("C")).toEqual(["Move to top"]);
-  await click("C", "Move to top");
-  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
-  expect(moveButtons("C")).toEqual(["Move to bottom"]);
-  expect(moveButtons("B")).toEqual(["Move to top"]);
 });
 
 // Asked for by Daniela on 2026-12-18

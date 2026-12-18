@@ -508,6 +508,19 @@ These become the tests. How to read them:
 - **When** in tab 1 I move B up
 - **Then** To watch / read is C, B, A, in both tabs
 
+**ORDER-7: Straight to the top or bottom** *(slice 1a)* · covers `REQ-ORDER-2`
+
+- **Given** To watch / read is A, B, C
+- **When** I click "Move to top" on C
+- **Then** the list is C, A, B
+- **And** when I click "Move to bottom" on C, the list is A, B, C again
+
+**ORDER-8: No button that does nothing** *(slice 1a)* · covers `REQ-ORDER-2`
+
+- **Given** To watch / read is A, B, C
+- **When** I look at the buttons on each card
+- **Then** A has only "Move to bottom", C has only "Move to top", and B has both
+
 ### DONE: marking done (3.3)
 
 **DONE-1: Done with rating** *(slice 1a)* · covers `REQ-DONE-2`, `REQ-DONE-3`
