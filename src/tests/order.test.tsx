@@ -132,3 +132,13 @@ test("the only card on the list has no buttons to move it", async () => {
   await openTab();
   expect(moveButtons("C")).toEqual([]);
 });
+
+// Asked for by Daniela on 2026-12-18
+test("the grip and the move buttons are together in one group", async () => {
+  await openTab();
+  const group = within(row("B")).getByRole("group", { name: "Move B" });
+  const names = within(group)
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(names).toEqual(["Move to top", "Move to bottom", "Drag to move B"]);
+});

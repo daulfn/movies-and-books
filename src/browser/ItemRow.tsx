@@ -43,17 +43,29 @@ export function ItemRow({ item, isDone, isFirst, isLast, changes }: Props) {
       <div className="top">
         <h3>{item.title}</h3>
         {!isDone && (
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            className="handle"
-            aria-label={`Drag to move ${item.title}`}
-            title="Drag to move"
-          >
-            ⠿
-          </button>
+          <div role="group" aria-label={`Move ${item.title}`} className="move">
+            {!isFirst && (
+              <button type="button" onClick={() => void changes.move(item, "top")}>
+                Move to top
+              </button>
+            )}
+            {!isLast && (
+              <button type="button" onClick={() => void changes.move(item, "bottom")}>
+                Move to bottom
+              </button>
+            )}
+            <button
+              type="button"
+              ref={setActivatorNodeRef}
+              {...attributes}
+              {...listeners}
+              className="handle"
+              aria-label={`Drag to move ${item.title}`}
+              title="Drag to move"
+            >
+              ⠿
+            </button>
+          </div>
         )}
       </div>
       <p className="details">
@@ -106,21 +118,9 @@ export function ItemRow({ item, isDone, isFirst, isLast, changes }: Props) {
               Move back to To watch / read
             </button>
           ) : (
-            <>
-              <button type="button" className="main" onClick={() => setOpen("done form")}>
-                {doneWord}
-              </button>
-              {!isFirst && (
-                <button type="button" onClick={() => void changes.move(item, "top")}>
-                  Move to top
-                </button>
-              )}
-              {!isLast && (
-                <button type="button" onClick={() => void changes.move(item, "bottom")}>
-                  Move to bottom
-                </button>
-              )}
-            </>
+            <button type="button" className="main" onClick={() => setOpen("done form")}>
+              {doneWord}
+            </button>
           )}
           <button
             type="button"
