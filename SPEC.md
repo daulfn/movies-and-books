@@ -110,7 +110,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 ### 3.5 Order: my own priority
 
 - `REQ-ORDER-1` The **To watch / read** list is in **my priority order**: the first item is the one I want to watch or read first.
-- `REQ-ORDER-2` I can move any item on To watch / read **up or down**, or **straight to the top**, and the order is saved. If my tab hasn’t caught up yet with a change made elsewhere, a move uses the saved order, not the one on my screen, and my tab then shows the result.
+- `REQ-ORDER-2` I can move any item on To watch / read **up or down**, or **straight to the top or bottom**, and the order is saved. If my tab hasn’t caught up yet with a change made elsewhere, a move uses the saved order, not the one on my screen, and my tab then shows the result.
 - `REQ-ORDER-3` **New items are added at the bottom** and stay there until I move them.
 - `REQ-ORDER-4` The **Done** list is ordered by when I marked each item done, not by the optional date I typed. The most recently done item is at the bottom.
 
