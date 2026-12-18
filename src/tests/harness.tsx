@@ -189,6 +189,22 @@ async function dragBy(title: string, distance: (from: number, count: number) => 
   await step(() => fireEvent.pointerMove(document, pointer((start + end) / 2)));
   await step(() => fireEvent.pointerMove(document, pointer(end)));
   await step(() => fireEvent.pointerUp(document, pointer(end)));
+  await clicksWorkAgain();
+}
+
+/**
+ * For a split second after a drop, the drag library ignores clicks, so that
+ * letting go doesn't count as one. I can't click that fast, but a test can.
+ */
+async function clicksWorkAgain() {
+  let arrived = false;
+  const arrive = () => (arrived = true);
+  document.body.addEventListener("click", arrive);
+  await waitFor(() => {
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(arrived).toBe(true);
+  });
+  document.body.removeEventListener("click", arrive);
 }
 
 /** Drags an item and drops it where another one is. */
