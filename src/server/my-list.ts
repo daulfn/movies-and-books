@@ -5,7 +5,7 @@ import {
 } from "../shared/rules.ts";
 import type {
   ConfirmableQuestion, DoneExtras, EditableField, Item, ListName, Lists, NewItem, Outcome, Place, Type,
-  WouldRecommend,
+  UndoOutcome, Versions, WouldRecommend,
 } from "../shared/types.ts";
 
 const COLUMNS: Record<EditableField, string> = {
@@ -27,13 +27,39 @@ const YEAR_NOT_A_NUMBER = "The year isn’t a whole number. It’s saved as you 
 
 const MOST_TIMES_ASKED = 2;
 
+/** How many changes can be undone at all, from every tab together. Each tab remembers its last 100. */
+const CHANGES_KEPT = 1_000;
+
 interface Row extends Item {
   isDone: 0 | 1;
   position: number;
   timesAsked: number;
 }
 
-export class NoSuchItem extends Error {}
+/** An item as it was before or after a change. `above`: the items above it on its list, from the top. */
+interface Snapshot extends Row {
+  above: number[];
+}
+
+type Kind = "add" | "edit" | "delete" | "move" | "mark done" | "move back";
+type Touched = EditableField | "place";
+
+interface Change {
+  id: number;
+  tab: string;
+  itemId: number;
+  kind: Kind;
+  touched: Touched[];
+  before: Snapshot | null;
+  after: Snapshot | null;
+}
+
+/** Where a change comes from, and what it's based on. */
+export interface From {
+  tab?: string;
+  /** The version, in that tab, of the field (or place) it changes. Left out: not checked. */
+  version?: number;
+}
 
 /** Everything that can be done to my list. All the rules are here, so every way in follows them. */
 export class MyList {
@@ -51,17 +77,23 @@ export class MyList {
       item,
     }));
     return {
+      ...this.state(),
       toWatchRead: items.filter(({ isDone }) => !isDone).map(({ item }) => item),
       done: items.filter(({ isDone }) => isDone).map(({ item }) => item),
     };
+  }
+
+  state(): { listId: string; revision: number } {
+    const { list_id, revision } = this.#database.prepare("SELECT list_id, revision FROM state").get()!;
+    return { listId: String(list_id), revision: Number(revision) };
   }
 
   /**
    * Adds the item at once, even if it's a duplicate or has no recommender, so
    * it isn't lost if the questions are never answered (REQ-ADD-2).
    */
-  add(newItem: NewItem, confirmed: ConfirmableQuestion[] = []): Outcome {
-    return this.#change(() => {
+  add(newItem: NewItem, confirmed: ConfirmableQuestion[] = [], from: From = {}): Outcome {
+    return this.#whole(() => {
       const messages: string[] = [];
       const clean = (field: EditableField, text = "") => this.#clean(field, text, messages);
 
@@ -83,17 +115,24 @@ export class MyList {
           title, type, year, clean("genre", newItem.genre), recommender, clean("link", newItem.link),
           clean("notes", newItem.notes), this.#now().toISOString(), this.#bottom(), askWhoRecommended ? 1 : 0,
         );
+      const id = Number(lastInsertRowid);
+      const change = this.#record(from, "add", id, null, ["place"]);
       return {
-        ...this.#saved(Number(lastInsertRowid), messages),
+        ...this.#saved(id, change, messages),
         askWhoRecommended,
         duplicateQuestion: duplicates.length > 0 ? duplicateQuestion(duplicates, "add it") : null,
       };
     });
   }
 
-  edit(id: number, field: EditableField, text: string, confirmed: ConfirmableQuestion[] = []): Outcome {
-    return this.#change(() => {
-      const row = this.#row(id);
+  /** `partOf`: the number of the change this belongs to, when it answers "Who recommended this?". */
+  edit(
+    id: number, field: EditableField, text: string, confirmed: ConfirmableQuestion[] = [], from: From = {},
+    partOf?: number,
+  ): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (!row) return this.#changedElsewhere(id);
       const messages: string[] = [];
       let value: string | number | null = this.#clean(field, text, messages);
 
@@ -103,7 +142,8 @@ export class MyList {
         if (rating === "refused") return this.#refused(RATING_REFUSED);
         value = rating;
       }
-      if (value === row[field]) return this.#saved(id, messages);
+      if (value === row[field]) return this.#saved(id, null, messages);
+      if (isOutOfDate(from, row, field)) return this.#changedElsewhere(id);
 
       if (field === "year" && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
         return this.#futureYear();
@@ -114,14 +154,20 @@ export class MyList {
         const duplicates = matchedAlready ? [] : this.#duplicates(after.title, after.type, id);
         if (duplicates.length > 0) return this.#duplicateQuestion(duplicates, "change it");
       }
-      this.#database.prepare(`UPDATE items SET ${COLUMNS[field]} = ? WHERE id = ?`).run(value, id);
-      return this.#saved(id, messages);
+      this.#set(id, field, value);
+      const whole = partOf === undefined ? undefined : this.#changeNumbered(partOf);
+      if (whole?.itemId === id && whole.tab === (from.tab ?? "")) {
+        this.#addTo(whole, field);
+        return this.#saved(id, whole.id, messages);
+      }
+      return this.#saved(id, this.#record(from, "edit", id, row, [field]), messages);
     });
   }
 
-  markDone(id: number, extras: DoneExtras): Outcome {
-    return this.#change(() => {
-      const row = this.#row(id);
+  markDone(id: number, extras: DoneExtras, from: From = {}): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (!row || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       const messages: string[] = [];
       let rating = parseRating(extras.rating);
       if (rating === "refused") {
@@ -129,6 +175,7 @@ export class MyList {
         rating = row.rating;
       }
       const askWhoRecommended = !row.recommender && row.timesAsked < MOST_TIMES_ASKED;
+      const after = { dateWatchedRead: extras.dateWatchedRead, rating, wouldRecommend: extras.wouldRecommend };
       this.#database
         .prepare(
           `UPDATE items SET is_done = 1, position = ?, times_asked = ?,
@@ -136,50 +183,190 @@ export class MyList {
         )
         .run(
           row.isDone ? row.position : this.#bottom(), row.timesAsked + (askWhoRecommended ? 1 : 0),
-          extras.dateWatchedRead, rating, extras.wouldRecommend, id,
+          after.dateWatchedRead, after.rating, after.wouldRecommend, id,
         );
-      return { ...this.#saved(id, messages), askWhoRecommended };
+      const touched = (["dateWatchedRead", "rating", "wouldRecommend"] as const)
+        .filter((field) => after[field] !== row[field]);
+      const change = this.#record(from, "mark done", id, row, ["place", ...touched]);
+      return { ...this.#saved(id, change, messages), askWhoRecommended };
     });
   }
 
   /** Moves a done item to the bottom of To watch / read. It keeps its date, rating and "would recommend". */
-  moveBack(id: number, confirmed: ConfirmableQuestion[] = []): Outcome {
-    return this.#change(() => {
-      const row = this.#row(id);
+  moveBack(id: number, confirmed: ConfirmableQuestion[] = [], from: From = {}): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (!row || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       if (!row.isDone) return this.#saved(id);
       const duplicates = confirmed.includes("duplicate") ? [] : this.#duplicates(row.title, row.type, id);
       if (duplicates.length > 0) return this.#duplicateQuestion(duplicates, "move it back");
       this.#database.prepare("UPDATE items SET is_done = 0, position = ? WHERE id = ?").run(this.#bottom(), id);
-      return this.#saved(id);
+      return this.#saved(id, this.#record(from, "move back", id, row, ["place"]));
     });
   }
 
   /** Moves an item on To watch / read, using the saved order. */
-  move(id: number, place: Place): Outcome {
-    return this.#change(() => {
-      this.#row(id);
+  move(id: number, place: Place, from: From = {}): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (!row || row.isDone || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       const before = this.#rows().filter(({ isDone }) => !isDone);
+      if (typeof place === "object" && !before.some((other) => other.id === place.of)) {
+        return this.#changedElsewhere(place.of);
+      }
       const after = withMoved(before, id, place);
-      const setPosition = this.#database.prepare("UPDATE items SET position = ? WHERE id = ?");
-      // The same positions as before, handed out in the new order.
-      before.forEach(({ position }, index) => {
-        const row = after[index]!;
-        if (row.position !== position) setPosition.run(position, row.id);
-      });
-      return this.#saved(id);
+      if (after.every((other, index) => other.id === before[index]!.id)) return this.#saved(id);
+      this.#putInOrder(after);
+      return this.#saved(id, this.#record(from, "move", id, row, ["place"]));
     });
   }
 
-  delete(id: number): Outcome {
-    return this.#change(() => {
-      this.#row(id);
+  delete(id: number, from: From = {}): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (!row || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       this.#database.prepare("DELETE FROM items WHERE id = ?").run(id);
-      return this.#saved(id);
+      return this.#saved(id, this.#record(from, "delete", id, row, ["place"]));
     });
+  }
+
+  /**
+   * Undoes the first of `changes` (newest first), all made in this tab. An undo
+   * is a change like any other, with a number of its own, so undoing an undo is a redo.
+   */
+  undo(changes: number[], tab: string, isRedo = false): UndoOutcome {
+    return this.#whole(() => {
+      const [newest, ...earlier] = changes.map((id) => this.#changeNumbered(id));
+      if (!newest || newest.tab !== tab) return { result: "nothing", lists: this.lists() };
+      if (this.#canUndo(newest)) {
+        const change = this.#undo(newest);
+        const message = `${isRedo ? "Redid" : "Undid"}: ${WAS_DONE[newest.kind](titleOf(newest))}`;
+        return { result: "undone", change, message, lists: this.lists() };
+      }
+      const verb = isRedo ? "redo" : "undo";
+      const title = this.#snapshot(newest.itemId)?.title ?? titleOf(newest);
+      const other = earlier.find((change) => change?.tab === tab && this.#canUndo(change));
+      return {
+        result: "blocked",
+        message: `Can't ${verb} ${DOING[newest.kind](title)}: it was changed in another tab since.`,
+        instead: other ? { change: other.id, label: insteadLabel(other, isRedo) } : null,
+        lists: this.lists(),
+      };
+    });
+  }
+
+  /** Only if the item is still as this change left it. Other fields don't matter for an edit (REQ-EDIT-7). */
+  #canUndo({ id, tab, itemId, kind, touched, after }: Change): boolean {
+    const changedSince = this.#changes("item_id = ? AND id > ? AND tab <> ?", itemId, id, tab);
+    if (changedSince.some((other) => kind !== "edit" || other.touched.some((field) => touched.includes(field)))) {
+      return false;
+    }
+    const now = this.#snapshot(itemId);
+    if (!now || !after) return !now && !after;
+    return touched.every((field) => (field === "place" ? now.isDone === after.isDone : now[field] === after[field]));
+  }
+
+  #undo({ tab, itemId, kind, touched, before: target }: Change): number {
+    const now = this.#snapshot(itemId);
+    if (!target) {
+      this.#database.prepare("DELETE FROM items WHERE id = ?").run(itemId);
+    } else if (!now) {
+      this.#database
+        .prepare(
+          `INSERT INTO items (id, title, type, year, genre, recommender, link, notes, date_watched_read, rating,
+             would_recommend, date_added, is_done, position, times_asked, versions)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          itemId, target.title, target.type, target.year, target.genre, target.recommender, target.link, target.notes,
+          target.dateWatchedRead, target.rating, target.wouldRecommend, target.dateAdded, target.isDone,
+          this.#bottom(), target.timesAsked, JSON.stringify(target.versions),
+        );
+      this.#putBack(target);
+    } else {
+      for (const field of touched) if (field !== "place") this.#set(itemId, field, target[field]);
+      if (touched.includes("place")) {
+        this.#database
+          .prepare("UPDATE items SET is_done = ?, times_asked = ? WHERE id = ?")
+          .run(target.isDone, target.timesAsked, itemId);
+        this.#putBack(target);
+      }
+    }
+    return this.#record({ tab }, kind, itemId, now, touched);
+  }
+
+  /** Puts an item just below the nearest item that was above it and still is on that list, or at the top. */
+  #putBack({ id, isDone, above }: Snapshot) {
+    const list = this.#rows().filter((row) => row.isDone === isDone);
+    const ids = new Set(list.map((row) => row.id));
+    const nearest = above.findLast((other) => ids.has(other));
+    this.#putInOrder(withMoved(list, id, nearest === undefined ? "top" : { side: "below", of: nearest }));
+  }
+
+  /** The same positions as before, handed out in the new order. */
+  #putInOrder(rows: Row[]) {
+    const positions = rows.map(({ position }) => position).sort((a, b) => a - b);
+    const setPosition = this.#database.prepare("UPDATE items SET position = ? WHERE id = ?");
+    rows.forEach((row, index) => {
+      const position = positions[index]!;
+      if (row.position !== position) setPosition.run(position, row.id);
+    });
+  }
+
+  #set(id: number, field: EditableField, value: string | number | null) {
+    this.#database.prepare(`UPDATE items SET ${COLUMNS[field]} = ? WHERE id = ?`).run(value, id);
+  }
+
+  // --- Numbering changes ---
+
+  /** Writes down a change that was just made to an item, and gives it its number. */
+  #record({ tab = "" }: From, kind: Kind, itemId: number, before: Snapshot | null, touched: Touched[]): number {
+    this.#countVersions(itemId, touched);
+    const after = this.#snapshot(itemId);
+    const { lastInsertRowid } = this.#database
+      .prepare("INSERT INTO changes (tab, item_id, kind, touched, before, after) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(tab, itemId, kind, JSON.stringify(touched), before && JSON.stringify(before), after && JSON.stringify(after));
+    const id = Number(lastInsertRowid);
+    this.#database.prepare("DELETE FROM changes WHERE id <= ?").run(id - CHANGES_KEPT);
+    return id;
+  }
+
+  /** Makes an edit part of a change that's already written down, so they're undone together. */
+  #addTo({ id, itemId, touched }: Change, field: EditableField) {
+    this.#countVersions(itemId, [field]);
+    this.#database
+      .prepare("UPDATE changes SET touched = ?, after = ? WHERE id = ?")
+      .run(JSON.stringify([...new Set([...touched, field])]), JSON.stringify(this.#snapshot(itemId)), id);
+  }
+
+  #countVersions(itemId: number, touched: Touched[]) {
+    this.#database.exec("UPDATE state SET revision = revision + 1");
+    const row = this.#snapshot(itemId);
+    if (!row) return;
+    const { revision } = this.state();
+    const versions: Versions = { ...row.versions };
+    for (const field of touched) versions[field] = revision;
+    this.#database.prepare("UPDATE items SET versions = ? WHERE id = ?").run(JSON.stringify(versions), itemId);
+  }
+
+  #changeNumbered(id: number): Change | undefined {
+    return this.#changes("id = ?", id)[0];
+  }
+
+  #changes(where: string, ...values: (string | number)[]): Change[] {
+    const rows = this.#database
+      .prepare(`SELECT id, tab, item_id AS itemId, kind, touched, before, after FROM changes WHERE ${where}`)
+      .all(...values) as unknown as (Omit<Change, "touched" | "before" | "after"> & Record<string, string | null>)[];
+    return rows.map((row) => ({
+      ...row,
+      touched: JSON.parse(row.touched!) as Touched[],
+      before: row.before ? (JSON.parse(row.before) as Snapshot) : null,
+      after: row.after ? (JSON.parse(row.after) as Snapshot) : null,
+    }));
   }
 
   /** Makes the whole change or, if anything fails (such as a full disk), none of it. */
-  #change(make: () => Outcome): Outcome {
+  #whole<T>(make: () => T): T {
     this.#database.exec("BEGIN IMMEDIATE");
     try {
       const outcome = make();
@@ -197,17 +384,19 @@ export class MyList {
       .prepare(
         `SELECT id, title, type, year, genre, recommender, link, notes, date_watched_read AS dateWatchedRead,
            rating, would_recommend AS wouldRecommend, date_added AS dateAdded,
-           is_done AS isDone, position, times_asked AS timesAsked
+           is_done AS isDone, position, times_asked AS timesAsked, versions
          FROM items ORDER BY position`,
       )
       .all();
-    return rows as unknown as Row[];
+    return rows.map((row) => ({ ...row, versions: JSON.parse(String(row.versions)) }) as unknown as Row);
   }
 
-  #row(id: number): Row {
-    const row = this.#rows().find((candidate) => candidate.id === id);
-    if (!row) throw new NoSuchItem();
-    return row;
+  #snapshot(id: number): Snapshot | null {
+    const rows = this.#rows();
+    const row = rows.find((candidate) => candidate.id === id);
+    if (!row) return null;
+    const list = rows.filter(({ isDone }) => isDone === row.isDone);
+    return { ...row, above: list.slice(0, list.indexOf(row)).map((other) => other.id) };
   }
 
   /** The position after every other item, on either list. */
@@ -231,15 +420,19 @@ export class MyList {
     return cut;
   }
 
-  #saved(itemId: number, messages: string[] = []) {
+  #saved(itemId: number, change: number | null = null, messages: string[] = []) {
     return {
-      result: "saved" as const, itemId, messages, askWhoRecommended: false, duplicateQuestion: null,
+      result: "saved" as const, itemId, change, messages, askWhoRecommended: false, duplicateQuestion: null,
       lists: this.lists(),
     };
   }
 
   #refused(message: string): Outcome {
     return { result: "refused", messages: [message], lists: this.lists() };
+  }
+
+  #changedElsewhere(itemId: number): Outcome {
+    return { result: "changed elsewhere", itemId, lists: this.lists() };
   }
 
   #futureYear(): Outcome {
@@ -251,6 +444,37 @@ export class MyList {
       result: "question", about: "duplicate", question: duplicateQuestion(duplicates, change), lists: this.lists(),
     };
   }
+}
+
+const WAS_DONE: Record<Kind, (title: string) => string> = {
+  add: (title) => `added ${title}`,
+  edit: (title) => `edited ${title}`,
+  delete: (title) => `deleted ${title}`,
+  move: (title) => `moved ${title}`,
+  "mark done": (title) => `marked ${title} done`,
+  "move back": (title) => `moved ${title} back to To watch / read`,
+};
+
+const DOING: Record<Kind, (title: string) => string> = {
+  add: (title) => `adding ${title}`,
+  edit: (title) => `your edit to ${title}`,
+  delete: (title) => `deleting ${title}`,
+  move: (title) => `moving ${title}`,
+  "mark done": (title) => `marking ${title} done`,
+  "move back": (title) => `moving ${title} back to To watch / read`,
+};
+
+function titleOf({ before, after }: Change): string {
+  return (after ?? before)!.title;
+}
+
+function insteadLabel(change: Change, isRedo: boolean): string {
+  const what = `${change.kind === "edit" ? "edit" : "change"} to ${titleOf(change)} instead`;
+  return isRedo ? `Redo my ${what}` : `Undo my earlier ${what}`;
+}
+
+function isOutOfDate({ version }: From, row: Row, field: Touched): boolean {
+  return version !== undefined && version !== (row.versions[field] ?? 0);
 }
 
 /** The same title and type. Capitals don't matter, in any alphabet. */

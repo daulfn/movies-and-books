@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect } from "vitest";
 import { createApi } from "../browser/api.ts";
@@ -15,7 +15,7 @@ import type { ListName, NewItem } from "../shared/types.ts";
 export const TO_WATCH_READ = "To watch / read";
 export const DONE = "Done";
 
-let folder: string;
+export let folder: string;
 let running: RunningApp;
 let requests: Promise<unknown>[] = [];
 export let user: ReturnType<typeof userEvent.setup>;
@@ -35,6 +35,8 @@ beforeEach(async () => {
   };
   window.matchMedia = () => ({ matches: motion.reduced }) as MediaQueryList;
   folder = mkdtempSync(join(tmpdir(), "movies-and-books-test-"));
+  mkdirSync(join(folder, "My Drive"));
+  drive.folder = join(folder, "My Drive");
   clock.now = new Date("2026-12-18T12:00:00Z");
   user = userEvent.setup();
   await start();
@@ -48,10 +50,24 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-async function start() {
+/** A pretend Google Drive, in a temporary folder. Null means it isn't available. */
+export const drive: { folder: string | null } = { folder: null };
+
+export const places = {
+  get databaseFile() {
+    return join(folder, "list.sqlite");
+  },
+  get laptopFolder() {
+    return join(folder, "Backups");
+  },
+  googleDrive: () => drive.folder,
+};
+
+async function start(port = 0) {
   running = await startApp({
-    databaseFile: join(folder, "list.sqlite"),
-    port: 0,
+    databaseFile: places.databaseFile,
+    backupPlaces: places,
+    port,
     now: () => clock.now,
   });
 }
@@ -60,6 +76,16 @@ export const app = {
   get database() {
     return running.database;
   },
+  get url() {
+    return running.url;
+  },
+  get backups() {
+    return running.backups;
+  },
+  async stop() {
+    await running.stop();
+  },
+  start,
   async restart() {
     await running.stop();
     await start();
@@ -82,14 +108,50 @@ export function givenDone(id: number, extras: { rating?: string; dateWatchedRead
 
 // --- The browser tab ---
 
-export async function openTab() {
+export interface Tab {
+  root: HTMLElement;
+  /** Waits until this tab has checked for changes made elsewhere. */
+  catchUp(): Promise<void>;
+}
+
+let tab: Tab;
+
+/** What's in the tab I'm looking at. */
+const inTab = () => within(tab.root);
+
+/** Everything after this happens in that tab. */
+export function switchTo(other: Tab) {
+  tab = other;
+}
+
+/** With `behind`, the tab doesn't check for changes made elsewhere until `catchUp`. */
+export async function openTab({ behind = false } = {}): Promise<Tab> {
   const trackedFetch: typeof fetch = (...args) => {
     const request = fetch(...args);
     requests.push(request);
     return request;
   };
-  render(<App api={createApi(running.url, trackedFetch)} />);
-  await screen.findByRole("region", { name: TO_WATCH_READ });
+  // Both tabs are in one document here, so each hears only its own key presses.
+  const root = document.body.appendChild(document.createElement("div"));
+  let times = 0;
+  // Like reloading the page: a new screen, which has forgotten everything.
+  const freshApp = () => {
+    const api = createApi({ baseUrl: running.url, send: trackedFetch, reopen: () => view.rerender(freshApp()) });
+    return <App key={times++} api={api} page={root} checkEvery={behind ? null : undefined} />;
+  };
+  const view = render(freshApp(), { container: root });
+  tab = {
+    root,
+    async catchUp() {
+      await settled();
+      await act(async () => {
+        root.dispatchEvent(new Event("visibilitychange"));
+        await settled();
+      });
+    },
+  };
+  await inTab().findByRole("region", { name: TO_WATCH_READ });
+  return tab;
 }
 
 export async function closeTab() {
@@ -106,7 +168,7 @@ export async function reopenTab() {
 // --- What I see ---
 
 export function titles(list: ListName): string[] {
-  const region = screen.getByRole("region", { name: list });
+  const region = inTab().getByRole("region", { name: list });
   return within(region)
     .queryAllByRole("heading", { level: 3 })
     .map((heading) => heading.textContent);
@@ -118,29 +180,50 @@ export async function expectTitles(list: ListName, expected: string[]) {
 
 /** The item's row. With several of the same title, the last one. */
 export function row(title: string, list: ListName = TO_WATCH_READ): HTMLElement {
-  const region = screen.getByRole("region", { name: list });
+  const region = inTab().getByRole("region", { name: list });
   const heading = within(region).getAllByRole("heading", { level: 3, name: title }).at(-1);
   return heading!.closest("li")!;
 }
 
 export function expectNoQuestion() {
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(inTab().queryByRole("dialog")).toBeNull();
 }
 
 export async function expectQuestion(text: string | RegExp) {
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await inTab().findByRole("dialog");
   expect(dialog).toHaveProperty("textContent", expect.stringMatching(text));
   return dialog;
 }
 
+function messages() {
+  return inTab().getByRole("status", { name: "Messages" });
+}
+
 export async function expectMessage(text: string) {
-  await waitFor(() => expect(screen.getByRole("status", { name: "Messages" }).textContent).toContain(text));
+  await waitFor(() => expect(messages().textContent).toContain(text));
+}
+
+export function expectNoMessages() {
+  expect(messages().textContent).toBe("");
+}
+
+/** The details of an item, as its card shows them. */
+export function card(title: string, list: ListName = TO_WATCH_READ): string {
+  return row(title, list).textContent;
+}
+
+/** The grey box with text that couldn't be saved. */
+export async function expectUnsavedBox(text: string) {
+  const box = await inTab().findByRole("group", { name: /^The .* you typed for/ });
+  expect(box.textContent).toContain(text);
+  expect(within(box).getByRole("button", { name: "Copy" })).toBeDefined();
+  return within(box);
 }
 
 // --- What I do ---
 
 export async function answer(button: "Yes" | "No" | "Skip") {
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await inTab().findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: button }));
   await waitFor(() => expect(dialog.isConnected).toBe(false));
 }
@@ -152,8 +235,46 @@ export async function answerRecommender(name: string) {
   await waitFor(() => expect(dialog.isConnected).toBe(false));
 }
 
+/** Clicks the Undo or Redo button at the top. */
+export async function clickUndoBar(button: "Undo" | "Redo") {
+  await user.click(undoBar(button));
+  await settled();
+}
+
+export function undoBar(button: "Undo" | "Redo") {
+  const bar = within(inTab().getByRole("group", { name: "Undo and redo" }));
+  return bar.getByRole<HTMLButtonElement>("button", { name: button });
+}
+
+export async function clickInMessage(button: string) {
+  await user.click(within(messages()).getByRole("button", { name: button }));
+  await settled();
+}
+
+/** Presses Cmd+Z, or Cmd+Shift+Z for redo, wherever the cursor is in this tab. */
+export async function pressCmdZ({ shift = false } = {}) {
+  const focused = document.activeElement;
+  const target = focused && tab.root.contains(focused) ? focused : tab.root;
+  fireEvent.keyDown(target, { key: shift ? "Z" : "z", code: "KeyZ", metaKey: true, shiftKey: shift });
+  await act(settled);
+}
+
+/** Changes a field in another tab, while the cursor stays where it is in this one. */
+export async function editInOtherTab(other: Tab, title: string, label: string, text: string) {
+  const here = tab;
+  switchTo(other);
+  if (!within(row(title)).queryByLabelText(label)) {
+    fireEvent.click(within(row(title)).getByRole("button", { name: "Edit" }));
+  }
+  const field = within(row(title)).getByLabelText(label);
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.blur(field);
+  await act(settled);
+  switchTo(here);
+}
+
 export function addForm() {
-  return within(screen.getByRole("region", { name: "Add an item" }));
+  return within(inTab().getByRole("region", { name: "Add an item" }));
 }
 
 /** Fills in the Add form and clicks Add. Text is pasted, so long text is quick. */
@@ -177,7 +298,7 @@ const ROW_HEIGHT = 100;
 
 /** jsdom doesn't lay out the page, so pretend every row on To watch / read is 100 pixels high. */
 export function pretendLayout() {
-  const rows = [...screen.getByRole("region", { name: TO_WATCH_READ }).querySelectorAll("li")];
+  const rows = [...inTab().getByRole("region", { name: TO_WATCH_READ }).querySelectorAll("li")];
   rows.forEach((element) => {
     element.getBoundingClientRect = () => {
       const index = [...element.parentElement!.children].indexOf(element);

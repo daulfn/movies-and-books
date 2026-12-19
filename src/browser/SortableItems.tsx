@@ -30,7 +30,7 @@ export function SortableItems({ items, changes, children }: Props) {
     const item = items[from];
     const target = items[to];
     if (!item || !target || from === to) return;
-    void changes.move(item, { side: to < from ? "above" : "below", of: target.id });
+    void changes.move(item, { side: to < from ? "above" : "below", of: target.id }, target);
   }
 
   return (

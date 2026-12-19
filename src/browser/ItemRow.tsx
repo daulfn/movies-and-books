@@ -4,6 +4,8 @@ import type { Item, Type } from "../shared/types.ts";
 import type { Changes } from "./changes.ts";
 import { DoneForm } from "./DoneForm.tsx";
 import { EditPanel } from "./EditPanel.tsx";
+import { useTyping } from "./Typing.tsx";
+import { UnsavedBox } from "./UnsavedBox.tsx";
 import { webAddress } from "./web-address.ts";
 
 /** The type's own word for done. */
@@ -33,6 +35,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
     id: item.id,
     disabled: isDone,
   });
+  const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
 
@@ -136,7 +139,13 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           </button>
         </div>
       )}
-      {open === "edit" && <EditPanel item={item} isDone={isDone} changes={changes} />}
+      {open === "edit" ? (
+        <EditPanel item={item} isDone={isDone} changes={changes} />
+      ) : (
+        unsaved
+          .filter(({ itemId }) => itemId === item.id)
+          .map((text) => <UnsavedBox key={text.key} unsaved={text} />)
+      )}
     </li>
   );
 }

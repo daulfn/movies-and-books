@@ -1,22 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore,
+} from "react";
 import type { Lists } from "../shared/types.ts";
 import { AddForm } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
 import { createChanges } from "./changes.ts";
 import { ItemRow } from "./ItemRow.tsx";
+import { useMessages } from "./messages.ts";
 import { type Question, QuestionDialog } from "./QuestionDialog.tsx";
 import { SortableItems } from "./SortableItems.tsx";
+import { TypingContext, useTypingIn } from "./Typing.tsx";
+import { UnsavedBox } from "./UnsavedBox.tsx";
 import { useSlide } from "./useSlide.ts";
+import { useUndoKeys } from "./useUndoKeys.ts";
 
-export function App({ api }: { api: Api }) {
-  const [lists, setLists] = useState<Lists | null>(null);
+interface Props {
+  api: Api;
+  /** How often, in milliseconds, to check for changes made elsewhere. Null: only when the tab is shown again. */
+  checkEvery?: number | null;
+  /** Where key presses, and the tab being shown or hidden, are heard. */
+  page?: EventTarget;
+}
+
+/** REQ-EDIT-6 allows 5 seconds. */
+const CHECK_EVERY = 2_000;
+
+export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
+  const [latest, setLatest] = useState<Lists | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  // Messages by what they're about, so a new change only replaces its own.
-  const [messages, setMessages] = useState<Record<string, string[]>>({});
-
-  const say = useCallback((about: string, texts: string[]) => {
-    setMessages((current) => ({ ...current, [about]: texts }));
-  }, []);
+  const { messages, say } = useMessages();
+  const { typing, isTyping, shown: lists } = useTypingIn(latest);
+  const history = useSyncExternalStore(api.history.subscribe, api.history.get);
 
   const ask = useCallback(
     (question: Pick<Question, "kind" | "text" | "title">) =>
@@ -39,17 +53,17 @@ export function App({ api }: { api: Api }) {
         api,
         ask,
         say,
-        show: setLists,
-        showMeanwhile: (update) => setLists((current) => current && update(current)),
+        show: setLatest,
+        showMeanwhile: (update) => setLatest((current) => current && update(current)),
       }),
     [api, ask, say],
   );
 
   useEffect(() => {
     let closed = false;
-    api.lists().then(
-      (latest) => {
-        if (!closed) setLists(latest);
+    api.open().then(
+      (opened) => {
+        if (!closed) setLatest(opened);
       },
       () => {
         if (!closed) say("opening", ["Couldn’t open your list: the app isn’t running."]);
@@ -60,22 +74,57 @@ export function App({ api }: { api: Api }) {
     };
   }, [api, say]);
 
+  // A backup warning shows once, not again each time this tab checks.
+  const backupWarning = useRef<string | null>(null);
+  const check = useEffectEvent(async () => {
+    if (!latest || document.visibilityState === "hidden") return;
+    // If the app isn't running, my next change says so. Until then, keep checking.
+    const updates = await api.updates(latest).catch(() => null);
+    if (!updates) return;
+    if (updates.lists) setLatest(updates.lists);
+    if (updates.backupWarning !== backupWarning.current) {
+      backupWarning.current = updates.backupWarning;
+      say("backup", updates.backupWarning ? [updates.backupWarning] : []);
+    }
+  });
+  const isOpen = latest !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onShown = () => void check();
+    const timer = checkEvery === null ? undefined : setInterval(onShown, checkEvery);
+    page.addEventListener("visibilitychange", onShown);
+    return () => {
+      clearInterval(timer);
+      page.removeEventListener("visibilitychange", onShown);
+    };
+  }, [isOpen, checkEvery, page]);
+
+  // While I'm typing, clicking Undo first leaves the field, and then undoes that edit.
+  const canUndo = history.undoable.length > 0 || history.isCut || isTyping;
+
+  useUndoKeys(page, questions.length === 0, (key) => void changes[key]());
+
   const toWatchReadList = useRef<HTMLOListElement>(null);
   const slideNext = useSlide(toWatchReadList, lists?.toWatchRead);
 
   const question = questions[0];
-  const shownMessages = Object.entries(messages).filter(([, texts]) => texts.length > 0);
+  const onScreen = new Set([...(lists?.toWatchRead ?? []), ...(lists?.done ?? [])].map((item) => item.id));
 
   return (
-    <>
+    <TypingContext value={typing}>
       <div role="status" aria-label="Messages" className="messages">
-        {shownMessages.map(([about, texts]) => (
+        {messages.map(({ about, texts, button }) => (
           <div key={about} className="message">
             <div>
               {texts.map((text) => (
                 <p key={text}>{text}</p>
               ))}
             </div>
+            {button && (
+              <button type="button" onClick={button.press}>
+                {button.label}
+              </button>
+            )}
             <button type="button" className="quiet" aria-label="Close message" onClick={() => say(about, [])}>
               ✕
             </button>
@@ -87,9 +136,22 @@ export function App({ api }: { api: Api }) {
         <header>
           <h1>Movies and Books Ideas</h1>
         </header>
+        <div role="group" aria-label="Undo and redo" className="undo">
+          <button type="button" disabled={!canUndo} onClick={() => void changes.undo()}>
+            Undo
+          </button>
+          <button type="button" disabled={history.redoable.length === 0} onClick={() => void changes.redo()}>
+            Redo
+          </button>
+        </div>
         {lists && (
           <main>
             <AddForm changes={changes} />
+            {typing.unsaved
+              .filter(({ itemId }) => !onScreen.has(itemId))
+              .map((unsaved) => (
+                <UnsavedBox key={unsaved.key} unsaved={unsaved} />
+              ))}
             <section aria-label="To watch / read">
               <h2>To watch / read</h2>
               {lists.toWatchRead.length === 0 && <p className="empty">Nothing here yet.</p>}
@@ -126,7 +188,7 @@ export function App({ api }: { api: Api }) {
       </div>
 
       {question && <QuestionDialog key={questionKey(question)} question={question} />}
-    </>
+    </TypingContext>
   );
 }
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -22,32 +23,77 @@ export function openDatabase(file: string): DatabaseSync {
   if (!existsSync(dirname(file))) mkdirSync(dirname(file), { recursive: true });
 
   const database = new DatabaseSync(file);
+  try {
+    setUp(database);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+  return database;
+}
+
+const LATEST = 2;
+
+function setUp(database: DatabaseSync) {
   // Only write when there's something to set up, so the app still opens when the disk is full.
-  if (database.prepare("PRAGMA user_version").get()!.user_version === 1) return database;
+  const version = Number(database.prepare("PRAGMA user_version").get()!.user_version);
+  if (version === LATEST) return;
+  if (version > LATEST) throw new Error("This list was saved by a newer version of the app. Update the app first.");
 
   // `position` orders both lists: To watch / read by my priority, Done by when
   // I marked each item done. `times_asked` counts "Who recommended this?".
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      type TEXT NOT NULL CHECK (type IN ('Movie', 'Book', 'Video', 'Podcast', 'Other')),
-      year TEXT NOT NULL,
-      genre TEXT NOT NULL,
-      recommender TEXT NOT NULL,
-      link TEXT NOT NULL,
-      notes TEXT NOT NULL,
-      date_watched_read TEXT NOT NULL DEFAULT '',
-      rating INTEGER CHECK (rating BETWEEN 1 AND 5),
-      would_recommend TEXT NOT NULL DEFAULT '' CHECK (would_recommend IN ('', 'Yes', 'No')),
-      date_added TEXT NOT NULL,
-      is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
-      position INTEGER NOT NULL,
-      times_asked INTEGER NOT NULL
-    ) STRICT;
-    PRAGMA user_version = 1;
-  `);
-  return database;
+  // `versions` is explained in shared/types.ts.
+  // `changes` has each change's number, the tab it was made in, and the item
+  // before and after it, for undo.
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('Movie', 'Book', 'Video', 'Podcast', 'Other')),
+        year TEXT NOT NULL,
+        genre TEXT NOT NULL,
+        recommender TEXT NOT NULL,
+        link TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        date_watched_read TEXT NOT NULL DEFAULT '',
+        rating INTEGER CHECK (rating BETWEEN 1 AND 5),
+        would_recommend TEXT NOT NULL DEFAULT '' CHECK (would_recommend IN ('', 'Yes', 'No')),
+        date_added TEXT NOT NULL,
+        is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+        position INTEGER NOT NULL,
+        times_asked INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tab TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        touched TEXT NOT NULL,
+        before TEXT,
+        after TEXT
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS state (list_id TEXT NOT NULL, revision INTEGER NOT NULL) STRICT;
+    `);
+    const columns = database.prepare("PRAGMA table_info(items)").all();
+    if (!columns.some(({ name }) => name === "versions")) {
+      database.exec("ALTER TABLE items ADD COLUMN versions TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (!database.prepare("SELECT 1 FROM state").get()) {
+      database.prepare("INSERT INTO state VALUES (?, 0)").run(randomUUID());
+    }
+    database.exec(`PRAGMA user_version = ${LATEST}; COMMIT`);
+  } catch (error) {
+    if (database.isTransaction) database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** After a restore, everything starts afresh: nothing to undo, and open tabs reload (CON-8). */
+export function startAfresh(database: DatabaseSync) {
+  database.exec("DELETE FROM changes");
+  database.prepare("UPDATE state SET list_id = ?").run(randomUUID());
 }
 
 const SQLITE_IOERR = 10;
