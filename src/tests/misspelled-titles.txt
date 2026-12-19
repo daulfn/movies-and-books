@@ -1,0 +1,47 @@
+# Misspelled titles, to see how well the app guesses: what I could type = the title I meant.
+# Nothing after the = means it's made up, so the app should offer nothing.
+# Only test titles, never titles from my list.
+# Checked against the real TMDB, by hand, with: npm run check-misspelled-titles
+
+Grand Budapest Hotel = The Grand Budapest Hotel
+Litle Women = Little Women
+Shawshank Redemtion = The Shawshank Redemption
+The Godfater = The Godfather
+Interstelar = Interstellar
+Past Livs = Past Lives
+Perfect Day = Perfect Days
+Eternal Sunshine of the Spotles Mind = Eternal Sunshine of the Spotless Mind
+Parasyte = Parasite
+Oppenhiemer = Oppenheimer
+Anatomy of the Fall = Anatomy of a Fall
+Banshees of Inisheren = The Banshees of Inisherin
+Zone of Intrest = The Zone of Interest
+Everything Everywhere = Everything Everywhere All at Once
+Breakin Bad = Breaking Bad
+Inglorious Bastards = Inglourious Basterds
+Pursuit of Happiness = The Pursuit of Happyness
+Lost in Traslation = Lost in Translation
+Amelie = Amélie
+Seven = Se7en
+Women Little = Little Women
+Heet = Heat
+Gladiater = Gladiator
+Incepton = Inception
+Amadues = Amadeus
+Casablanka = Casablanca
+Ratatoullie = Ratatouille
+Zootopa = Zootopia
+Chernobil = Chernobyl
+Sucession = Succession
+Vertgo = Vertigo
+Wiplash = Whiplash
+Moonlite = Moonlight
+The hotel movie by Wes Anderson = The Grand Budapest Hotel
+that movie with the dinosaur park = Jurassic Park
+
+Blorptastic =
+Petarovica =
+Zumblewick =
+Gartenfestival =
+Kettlemoose =
+The Plovdivian =

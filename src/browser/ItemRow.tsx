@@ -1,12 +1,14 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { useState } from "react";
+import { shown } from "../shared/rules.ts";
 import type { Item, Type } from "../shared/types.ts";
-import type { Changes } from "./changes.ts";
+import { type Changes, fieldVersion } from "./changes.ts";
 import { DoneForm } from "./DoneForm.tsx";
 import { EditPanel } from "./EditPanel.tsx";
 import { useTyping } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
 import { webAddress } from "./web-address.ts";
+import { WhereToWatch } from "./WhereToWatch.tsx";
 
 /** The type's own word for done. */
 const DONE_WORDS: Record<Type, string> = {
@@ -38,6 +40,9 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
+  const { label, match, genre: tmdbGenre, couldntUpdate } = item.tmdb;
+  const year = shown(item, "year");
+  const genre = shown(item, "genre");
 
   return (
     <li
@@ -75,11 +80,33 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
       </div>
       <p className="details">
         <span className="type">{item.type}</span>
-        {item.year && <span>{item.year} (typed by me)</span>}
-        {item.genre && <span>{item.genre} (typed by me)</span>}
+        {year.text && <span>{year.text} ({year.from})</span>}
+        {genre.text && <span>{genre.text} ({genre.from})</span>}
         {item.recommender && <span>Recommended by {item.recommender}</span>}
-        {item.type === "Movie" && <span className="label">not checked yet</span>}
+        {label && label !== "pick a match" && <span className="label">{label}</span>}
+        {label === "pick a match" && (
+          <button type="button" className="label" onClick={() => void changes.pickMatch(item)}>
+            {label}
+          </button>
+        )}
       </p>
+      {label === null && item.genre && tmdbGenre && item.genre !== tmdbGenre && (
+        <p className="tmdb-genre">
+          TMDB calls this {tmdbGenre}{" "}
+          <button type="button" onClick={() => void changes.edit(item, "genre", "", fieldVersion(item, "genre"))}>
+            Use TMDB's genre
+          </button>
+        </p>
+      )}
+      {label === "pick a match" && match && (
+        <p className="old-details">These details may be for the old title. Pick a match to update them.</p>
+      )}
+      {couldntUpdate && (
+        <p className="old-details">
+          These details are more than 6 months old. TMDB couldn't be reached to update them.
+        </p>
+      )}
+      {item.type === "Movie" && <WhereToWatch item={item} />}
       {item.link && (
         <p className="link">
           {address ? (

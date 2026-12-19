@@ -1,11 +1,12 @@
 import { startApp } from "./app.ts";
 import { readSettings } from "./settings.ts";
+import { Tmdb } from "./tmdb.ts";
 
 // Starts the app and keeps it running.
 const settings = readSettings();
 
 try {
-  const app = await startApp(settings);
+  const app = await startApp({ ...settings, tmdb: new Tmdb() });
   console.log(`
 Movies and Books Ideas is running.
 

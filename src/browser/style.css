@@ -43,6 +43,16 @@ li { display: grid; gap: 0.5rem; min-width: 0; }
 .details > * { min-width: 0; }
 .type { color: var(--text); }
 .label { font-style: italic; }
+button.label { padding: 0 0.6rem; border-color: var(--accent); border-radius: 999px; color: var(--accent); font-style: normal; }
+.tmdb-genre, .watch-unknown { color: var(--muted); font-size: 0.9rem; }
+.tmdb-genre button { margin-left: 0.35rem; padding: 0 0.6rem; }
+.old-details { padding: 0.5rem 0.65rem; background: var(--warn); border-radius: 6px; font-size: 0.9rem; }
+.watch { display: grid; gap: 0.25rem; }
+.watch dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.1rem 0.75rem; }
+.watch dl div { display: contents; }
+.checked, .credit { color: var(--muted); font-size: 0.8rem; }
+.look-up { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+.look-up label { flex: 0 1 16rem; }
 .link, .notes { overflow-wrap: anywhere; font-size: 0.95rem; }
 .notes { white-space: pre-wrap; max-height: 12rem; overflow: auto; }
 a { color: var(--accent); }
@@ -89,6 +99,20 @@ button.quiet { border: 0; padding: 0 0.4rem; }
 .dialog form { display: grid; gap: 1rem; }
 .dialog-title { color: var(--muted); overflow-wrap: anywhere; }
 .dialog-question { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+
+/* A card has a border; a list of matches doesn't need one around each. */
+.dialog:has(.matches) { display: flex; flex-direction: column; overflow: hidden; }
+.dialog:has(.matches):focus { outline: none; }
+.matches { gap: 0.25rem; overflow: auto; min-height: 5rem; }
+.matches li { padding: 0; border: 0; border-radius: 6px; }
+.matches button { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.35rem; border-color: transparent; font-size: 1rem; text-align: left; }
+.matches img, .no-poster { flex: none; width: 46px; height: 69px; border-radius: 4px; background: var(--line); object-fit: cover; }
+.original-title { display: block; color: var(--muted); font-size: 0.85rem; }
+
+footer { max-width: 46rem; margin: 3rem auto 0; color: var(--muted); font-size: 0.85rem; }
+.about summary { width: fit-content; cursor: pointer; }
+.about a { display: block; width: fit-content; margin-block: 0.9rem 0.5rem; }
+.about img { display: block; }
 
 @media (max-width: 32rem) {
   .add form, .panel { grid-template-columns: minmax(0, 1fr); }

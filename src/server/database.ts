@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { nothingFromTmdb } from "../shared/rules.ts";
 
 const PROJECT_FOLDER = resolve(import.meta.dirname, "../..");
 
@@ -32,7 +33,7 @@ export function openDatabase(file: string): DatabaseSync {
   return database;
 }
 
-const LATEST = 2;
+const LATEST = 3;
 
 function setUp(database: DatabaseSync) {
   // Only write when there's something to set up, so the app still opens when the disk is full.
@@ -45,6 +46,7 @@ function setUp(database: DatabaseSync) {
   // `versions` is explained in shared/types.ts.
   // `changes` has each change's number, the tab it was made in, and the item
   // before and after it, for undo.
+  // `year` and `genre` are only what I typed. What TMDB says is in `tmdb`.
   database.exec("BEGIN IMMEDIATE");
   try {
     database.exec(`
@@ -79,6 +81,12 @@ function setUp(database: DatabaseSync) {
     const columns = database.prepare("PRAGMA table_info(items)").all();
     if (!columns.some(({ name }) => name === "versions")) {
       database.exec("ALTER TABLE items ADD COLUMN versions TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (!columns.some(({ name }) => name === "tmdb")) {
+      // Movies from before the title check existed are checked the next time I use my list (REQ-TITLE-9).
+      const [movie, other] = (["Movie", "Other"] as const).map((type) => JSON.stringify(nothingFromTmdb(type)));
+      database.exec(`ALTER TABLE items ADD COLUMN tmdb TEXT NOT NULL DEFAULT '${other}'`);
+      database.prepare("UPDATE items SET tmdb = ? WHERE type = 'Movie'").run(movie!);
     }
     if (!database.prepare("SELECT 1 FROM state").get()) {
       database.prepare("INSERT INTO state VALUES (?, 0)").run(randomUUID());

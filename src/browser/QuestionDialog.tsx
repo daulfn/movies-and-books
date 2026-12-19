@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
+import { MatchesDialog, type MatchesQuestion } from "./MatchesDialog.tsx";
 
-export interface Question {
+export type Question = SimpleQuestion | MatchesQuestion;
+export type AnswerTo<Q extends Question> = Parameters<Q["answer"]>[0];
+
+export interface SimpleQuestion {
   kind: "yes or no" | "recommender";
   text: string;
   /** The item's title, when the question alone doesn't say which item it's about. */
@@ -10,6 +14,10 @@ export interface Question {
 }
 
 export function QuestionDialog({ question }: { question: Question }) {
+  return question.kind === "matches" ? <MatchesDialog question={question} /> : <SimpleDialog question={question} />;
+}
+
+function SimpleDialog({ question }: { question: SimpleQuestion }) {
   const textId = useId();
   const [recommender, setRecommender] = useState("");
 

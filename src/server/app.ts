@@ -4,12 +4,15 @@ import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  type ConfirmableQuestion, EDITABLE_FIELDS, type EditableField, type NewItem, type Place, type Type, TYPES,
-  type Updates,
+  type ConfirmableQuestion, EDITABLE_FIELDS, type EditableField, type MatchId, type NewItem, type Outcome,
+  type Place, type Type, TYPES, type Updates,
 } from "../shared/types.ts";
+import { COUNTRIES } from "../shared/countries.ts";
 import { type BackupPlaces, Backups } from "./backups.ts";
+import { Checks } from "./checks.ts";
 import { freeBytesNextTo, isDiskFull, openDatabase } from "./database.ts";
 import { type From, isWouldRecommend, MyList } from "./my-list.ts";
+import { Stopped, type Tmdb } from "./tmdb.ts";
 
 const SCREEN_FILES = resolve(import.meta.dirname, "../../dist");
 
@@ -24,6 +27,7 @@ export interface RunningApp {
   myList: MyList;
   database: DatabaseSync;
   backups: Backups;
+  checks: Checks;
   stop(): Promise<void>;
 }
 
@@ -32,16 +36,18 @@ interface Options {
   backupPlaces: BackupPlaces;
   /** 0 picks any free port. */
   port: number;
+  tmdb: Tmdb;
   now?: () => Date;
 }
 
 /** Starts the background program: the only thing that reads or changes my list. */
-export async function startApp({ databaseFile, backupPlaces, port, now }: Options): Promise<RunningApp> {
+export async function startApp({ databaseFile, backupPlaces, port, tmdb, now }: Options): Promise<RunningApp> {
   const database = openDatabase(databaseFile);
   const myList = new MyList(database, now);
   const backups = new Backups(database, backupPlaces, now);
+  const checks = new Checks(myList, tmdb, now);
   const server = createServer((request, response) => {
-    void respond({ myList, backups, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
+    void respond({ myList, backups, checks, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
   });
   try {
     await new Promise<void>((started, failed) => {
@@ -57,10 +63,12 @@ export async function startApp({ databaseFile, backupPlaces, port, now }: Option
     myList,
     database,
     backups,
+    checks,
     async stop() {
       const closed = new Promise<void>((done) => server.close(() => done()));
       server.closeAllConnections();
       await closed;
+      await checks.stop();
       await backups.finished();
       database.close();
     },
@@ -75,6 +83,7 @@ class Restored extends Error {}
 interface Program {
   myList: MyList;
   backups: Backups;
+  checks: Checks;
   freeBytes(): number;
 }
 
@@ -85,11 +94,13 @@ async function respond(program: Program, request: IncomingMessage, response: Ser
   try {
     const what = `${request.method} ${pathname}`;
     if (what === "GET /api/updates") return sendJson(response, 200, updates(program, searchParams));
-    const answer = handle(program.myList, what, await readJson(request));
+    const answer = await handle(program, what, await readJson(request));
     // Checking for updates doesn't count as using my list. Everything else does.
     program.backups.useMyList();
+    program.checks.useMyList();
     sendJson(response, 200, answer);
   } catch (error) {
+    if (error instanceof Stopped) return void response.destroy();
     if (isDiskFull(error, program.freeBytes)) return sendJson(response, 507, { error: "disk full" });
     if (error instanceof Restored) return sendJson(response, 409, { error: "restored" });
     if (error instanceof BadRequest) return sendJson(response, 400, { error: error.message });
@@ -115,18 +126,29 @@ function isFromThisApp({ headers, socket }: IncomingMessage): boolean {
   return headers["sec-fetch-mode"] === "navigate" && headers["sec-fetch-dest"] === "document";
 }
 
-function updates({ myList, backups }: Program, seen: URLSearchParams): Updates {
+function updates({ myList, backups, checks }: Program, seen: URLSearchParams): Updates {
   const { listId, revision } = myList.state();
   const isUpToDate = seen.get("list") === listId && seen.get("revision") === String(revision);
-  return { lists: isUpToDate ? null : myList.lists(), backupWarning: backups.warning };
+  return {
+    lists: isUpToDate ? null : myList.lists(),
+    backupWarning: backups.warning,
+    tmdbWarning: checks.warning,
+    stillChecking: checks.stillChecking,
+  };
 }
 
-function handle(myList: MyList, request: string, body: Record<string, unknown>) {
+function handle({ myList, checks }: Program, request: string, body: Record<string, unknown>) {
+  /** The check goes on by itself, even if the tab closes before asking for the answer. */
+  const startCheck = (outcome: Outcome) => {
+    if (outcome.result === "saved" && outcome.checkTitle) checks.start(outcome.itemId);
+    return outcome;
+  };
+
   if (request === "GET /api/lists") return myList.lists();
 
   const tab = text(body.tab);
   if (body.list !== myList.state().listId) throw new Restored();
-  if (request === "POST /api/items") return myList.add(newItem(body.item), confirmed(body), { tab });
+  if (request === "POST /api/items") return startCheck(myList.add(newItem(body.item), confirmed(body), { tab }));
   if (request === "POST /api/undo") return myList.undo(numbers(body.changes), tab, body.isRedo === true);
 
   const [, method, idText, action] = /^([A-Z]+) \/api\/items\/(\d+)(?:\/([a-z-]+))?$/.exec(request) ?? [];
@@ -134,7 +156,9 @@ function handle(myList: MyList, request: string, body: Record<string, unknown>) 
   const from = (): From => ({ tab, version: number(body.version) });
   switch (action ? `${method} ${action}` : method) {
     case "PATCH":
-      return myList.edit(id, ...editedField(body), confirmed(body), from(), partOf(body));
+      return startCheck(myList.edit(
+        id, ...editedField(body), confirmed(body), { ...from(), isClosing: body.isClosing === true }, partOf(body),
+      ));
     case "DELETE":
       return myList.delete(id, from());
     case "POST done": {
@@ -148,6 +172,14 @@ function handle(myList: MyList, request: string, body: Record<string, unknown>) 
       return myList.moveBack(id, confirmed(body), from());
     case "POST move":
       return myList.move(id, place(body.place), from());
+    case "POST check":
+      return checks.check(id, body.isFresh === true, { tab }, partOf(body));
+    case "POST match": {
+      const replaceYear = typeof body.replaceYear === "boolean" ? body.replaceYear : undefined;
+      return checks.pick(id, match(body.match), { confirmed: confirmed(body), replaceYear }, from(), partOf(body));
+    }
+    case "POST look-up":
+      return checks.lookUp(id, body.country === undefined ? undefined : country(body.country));
     default:
       throw new BadRequest(`unknown request: ${request}`);
   }
@@ -187,6 +219,22 @@ function place(value: unknown): Place {
     if ((side === "above" || side === "below") && typeof of === "number") return { side, of };
   }
   throw new BadRequest("unknown place");
+}
+
+/** Null: none of them. */
+function match(value: unknown): MatchId | null {
+  if (value === null) return null;
+  if (typeof value === "object" && value !== null && "kind" in value && "id" in value) {
+    const { kind, id } = value;
+    if (kind === "movie" || kind === "tv") return { kind, id: number(id) };
+  }
+  throw new BadRequest("unknown match");
+}
+
+function country(value: unknown): string {
+  const found = COUNTRIES.find((code) => code === value);
+  if (!found) throw new BadRequest("unknown country");
+  return found;
 }
 
 function confirmed(body: Record<string, unknown>): ConfirmableQuestion[] {

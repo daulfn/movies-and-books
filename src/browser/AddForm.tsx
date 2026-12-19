@@ -43,10 +43,15 @@ export function AddForm({ changes }: { changes: Changes }) {
     event.preventDefault();
     void once(async () => {
       if (fields.title.trim() && !(await isYearFine())) return;
-      await changes.add(fields, ["future year"], () => {
+      const onAdded = () => {
         setFields(EMPTY);
         setConfirmedYear(null);
+      };
+      // After the questions, unless I've gone on to something else meanwhile.
+      const onAnswered = () => setTimeout(() => {
+        if (document.activeElement === document.body) titleInput.current?.focus();
       });
+      await changes.add(fields, ["future year"], onAdded, onAnswered);
       setTimeout(() => titleInput.current?.focus());
     });
   }

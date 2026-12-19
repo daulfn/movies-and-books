@@ -1,14 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   cutToLimit, FUTURE_YEAR_QUESTION, hasLimit, isFutureYear, isWholeNumber, limitMessage,
-  withMoved,
+  MY_COUNTRIES, nothingFromTmdb, withMoved,
 } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Item, ListName, Lists, NewItem, Outcome, Place, Type,
-  UndoOutcome, Versions, WouldRecommend,
+  ConfirmableQuestion, DoneExtras, EditableField, Item, ListName, Lists, MatchId, NewItem, Outcome, Place,
+  TmdbDetails, UndoOutcome, Versions, WouldRecommend,
 } from "../shared/types.ts";
+import type { Details } from "./tmdb.ts";
 
-const COLUMNS: Record<EditableField, string> = {
+const COLUMNS: Record<EditableField | "tmdb", string> = {
   title: "title",
   type: "type",
   year: "year",
@@ -19,6 +20,7 @@ const COLUMNS: Record<EditableField, string> = {
   dateWatchedRead: "date_watched_read",
   rating: "rating",
   wouldRecommend: "would_recommend",
+  tmdb: "tmdb",
 };
 
 const TITLE_NEEDED = "A title is needed.";
@@ -42,7 +44,7 @@ interface Snapshot extends Row {
 }
 
 type Kind = "add" | "edit" | "delete" | "move" | "mark done" | "move back";
-type Touched = EditableField | "place";
+type Touched = EditableField | "place" | "tmdb";
 
 interface Change {
   id: number;
@@ -59,6 +61,22 @@ export interface From {
   tab?: string;
   /** The version, in that tab, of the field (or place) it changes. Left out: not checked. */
   version?: number;
+  /** The tab is closing, so nobody can answer a question. */
+  isClosing?: boolean;
+}
+
+/** A movie whose title is being checked. What TMDB answers only counts while it's still the same. */
+export interface Checking {
+  id: number;
+  title: string;
+  version: number;
+}
+
+/** What I answered when picking a match. */
+export interface PickAnswers {
+  confirmed: ConfirmableQuestion[];
+  /** Left out: not asked yet. */
+  replaceYear?: boolean;
 }
 
 /** Everything that can be done to my list. All the rules are here, so every way in follows them. */
@@ -104,22 +122,28 @@ export class MyList {
 
       const type = newItem.type ?? "Movie";
       const recommender = clean("recommender", newItem.recommender);
-      const duplicates = this.#duplicates(title, type);
+      const tmdb = nothingFromTmdb(type);
+      // For a movie, the question comes once its title is checked.
+      const checkTitle = type === "Movie";
+      const duplicates = checkTitle ? [] : this.#duplicates({ title, type, tmdb });
       const askWhoRecommended = !recommender;
       const { lastInsertRowid } = this.#database
         .prepare(
-          `INSERT INTO items (title, type, year, genre, recommender, link, notes, date_added, position, times_asked)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO items (title, type, year, genre, recommender, link, notes, date_added, position, times_asked,
+             tmdb)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           title, type, year, clean("genre", newItem.genre), recommender, clean("link", newItem.link),
           clean("notes", newItem.notes), this.#now().toISOString(), this.#bottom(), askWhoRecommended ? 1 : 0,
+          JSON.stringify(tmdb),
         );
       const id = Number(lastInsertRowid);
       const change = this.#record(from, "add", id, null, ["place"]);
       return {
         ...this.#saved(id, change, messages),
         askWhoRecommended,
+        checkTitle,
         duplicateQuestion: duplicates.length > 0 ? duplicateQuestion(duplicates, "add it") : null,
       };
     });
@@ -148,20 +172,197 @@ export class MyList {
       if (field === "year" && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
         return this.#futureYear();
       }
-      if ((field === "title" || field === "type") && !confirmed.includes("duplicate")) {
-        const after = { title: row.title, type: row.type, [field]: value };
-        const matchedAlready = isSame(after, row);
-        const duplicates = matchedAlready ? [] : this.#duplicates(after.title, after.type, id);
+      const after: Row = { ...row, [field]: value };
+      const touched: Touched[] = [field];
+      const checkTitle = after.type === "Movie" && (field === "title" || field === "type");
+      if (checkTitle) after.tmdb = { ...row.tmdb, label: "not checked yet" };
+      else if (field === "type") after.tmdb = nothingFromTmdb(after.type);
+      if (after.tmdb !== row.tmdb) touched.push("tmdb");
+
+      // For a movie, the question comes once its title is checked. If the tab is closing, it can't.
+      const askNow = !checkTitle || from.isClosing;
+      if ((field === "title" || field === "type") && askNow && !confirmed.includes("duplicate")) {
+        const duplicates = isSame(after, row) ? [] : this.#duplicates(after, id);
         if (duplicates.length > 0) return this.#duplicateQuestion(duplicates, "change it");
       }
-      this.#set(id, field, value);
-      const whole = partOf === undefined ? undefined : this.#changeNumbered(partOf);
-      if (whole?.itemId === id && whole.tab === (from.tab ?? "")) {
-        this.#addTo(whole, field);
-        return this.#saved(id, whole.id, messages);
-      }
-      return this.#saved(id, this.#record(from, "edit", id, row, [field]), messages);
+      for (const name of touched) if (name !== "place") this.#set(id, name, after[name]);
+      const whole = this.#whatItsPartOf(partOf, id, from);
+      if (whole) this.#addTo(whole, touched);
+      const change = whole?.id ?? this.#record(from, "edit", id, row, touched);
+      return { ...this.#saved(id, change, messages), checkTitle };
     });
+  }
+
+  // --- TMDB ---
+
+  item(id: number): Item | undefined {
+    return this.#row(id);
+  }
+
+  /** Null if the item is gone, or isn't a movie. */
+  checking(id: number): Checking | null {
+    const row = this.#row(id);
+    return row?.type === "Movie" ? { id, title: row.title, version: row.versions.tmdb ?? 0 } : null;
+  }
+
+  /** The next movie after this one to check automatically (REQ-TITLE-7, REQ-TITLE-9). */
+  nextToCheck(after: number): Checking | null {
+    const row = this.#database
+      .prepare(
+        `SELECT id FROM items WHERE id > ? AND type = 'Movie'
+           AND json_extract(tmdb, '$.label') IN ('not checked yet', 'not verified, TMDB unreachable')
+         ORDER BY id LIMIT 1`,
+      )
+      .get(after);
+    return row ? this.checking(Number(row.id)) : null;
+  }
+
+  /** The next movie after this one whose details from TMDB were looked up before `day`. */
+  nextOlderThan(day: Date, after: number): { id: number; match: MatchId } | null {
+    const row = this.#database
+      .prepare(
+        `SELECT id FROM items WHERE id > ?1 AND json_extract(tmdb, '$.match.id') IS NOT NULL AND (
+           json_extract(tmdb, '$.checked') < ?2
+           OR EXISTS (SELECT 1 FROM json_each(tmdb, '$.whereToWatch') WHERE json_extract(value, '$.checked') < ?2))
+         ORDER BY id LIMIT 1`,
+      )
+      .get(after, day.toISOString());
+    return row ? { id: Number(row.id), match: this.#row(Number(row.id))!.tmdb.match! } : null;
+  }
+
+  /**
+   * Saves the label after a title check. False if the movie changed meanwhile.
+   * This isn't a change of mine, so there's nothing to undo.
+   */
+  saveCheck({ id, title, version }: Checking, answer: "matches" | "none" | "unreachable", isAutomatic: boolean): boolean {
+    return this.#whole(() => {
+      const row = this.#row(id);
+      if (row?.type !== "Movie" || row.title !== title || (row.versions.tmdb ?? 0) !== version) return false;
+      const nothing = nothingFromTmdb("Movie");
+      if (answer === "matches" && row.tmdb.label !== "pick a match") {
+        this.#saveTmdb(row, { ...row.tmdb, label: "pick a match" });
+      } else if (answer === "none") {
+        this.#saveTmdb(row, { ...nothing, label: "can't find in TMDB" });
+      } else if (answer === "unreachable" && !isAutomatic && row.tmdb.label === "not checked yet") {
+        this.#saveTmdb(row, { ...nothing, label: "not verified, TMDB unreachable" });
+      }
+      return true;
+    });
+  }
+
+  /** The duplicate question for adding or renaming a movie, once its title is checked without a match. */
+  duplicateQuestionAfterCheck(id: number, partOf: number | undefined, from: From): string | null {
+    const row = this.#row(id);
+    const whole = this.#whatItsPartOf(partOf, id, from);
+    if (!row || !whole) return null;
+    const { before } = whole;
+    const duplicates = before && isSame(row, before) ? [] : this.#duplicates(row, id);
+    return duplicates.length > 0 ? duplicateQuestion(duplicates, whole.kind === "add" ? "add it" : "change it") : null;
+  }
+
+  /**
+   * Picks a match, or none of them (null). While adding, it's saved before the
+   * questions, so it isn't lost. Otherwise the questions come first, because an
+   * unanswered one means the change isn't made (REQ-EDIT-3).
+   */
+  pick(
+    id: number, picked: { match: MatchId; details: Details } | null, { confirmed, replaceYear }: PickAnswers,
+    from: From = {}, partOf?: number,
+  ): Outcome {
+    return this.#whole(() => {
+      const row = this.#snapshot(id);
+      if (row?.type !== "Movie" || isOutOfDate(from, row, "tmdb")) return this.#changedElsewhere(id);
+      const whole = this.#whatItsPartOf(partOf, id, from);
+      const isAdding = whole?.kind === "add";
+
+      const after: Row = { ...row };
+      if (picked) {
+        after.title = cutToLimit("title", picked.details.title) || row.title;
+        after.tmdb = this.#withDetails({ ...row.tmdb, label: null, match: picked.match }, picked.details);
+      } else {
+        after.tmdb = { ...nothingFromTmdb("Movie"), label: "can't find in TMDB" };
+      }
+      const { year } = after.tmdb;
+      const yearQuestion = row.year.trim() && year && row.year.trim() !== year
+        ? `TMDB has ${year}. Do you want to replace your ${row.year.trim()}?` : null;
+      if (yearQuestion && !isAdding && replaceYear === undefined) {
+        return { result: "year question", question: yearQuestion, lists: this.lists() };
+      }
+      if (yearQuestion && replaceYear) after.year = "";
+      const duplicates = this.#duplicates(after, id);
+      if (duplicates.length > 0 && !isAdding && !confirmed.includes("duplicate")) {
+        return this.#duplicateQuestion(duplicates, "change it");
+      }
+
+      const touched = (["title", "year"] as const).filter((field) => after[field] !== row[field]);
+      for (const field of ["tmdb", ...touched] as const) this.#set(id, field, after[field]);
+      if (whole) this.#addTo(whole, ["tmdb", ...touched]);
+      const change = whole?.id ?? this.#record(from, "edit", id, row, ["tmdb", ...touched]);
+      return {
+        ...this.#saved(id, change),
+        duplicateQuestion: isAdding && duplicates.length > 0 ? duplicateQuestion(duplicates, "add it") : null,
+        yearQuestion: isAdding ? yearQuestion : null,
+      };
+    });
+  }
+
+  /**
+   * Saves what TMDB says now about a movie I already matched: everything, or
+   * only one country I asked about. False if it isn't matched to that any more.
+   */
+  saveDetails(id: number, match: MatchId, details: Details, country?: string): boolean {
+    return this.#whole(() => {
+      const row = this.#row(id);
+      const now = row?.tmdb.match;
+      if (!row || now?.id !== match.id || now.kind !== match.kind) return false;
+      if (country === undefined) {
+        this.#saveTmdb(row, this.#withDetails(row.tmdb, details));
+      } else {
+        const others = row.tmdb.whereToWatch.filter((one) => one.country !== country);
+        const asked = { country, services: details.services[country] ?? [], checked: this.#now().toISOString() };
+        this.#saveTmdb(row, { ...row.tmdb, whereToWatch: [...others, asked] });
+      }
+      return true;
+    });
+  }
+
+  /** The details stay, with a message that they're old (REQ-WATCH-6). */
+  saveCouldntUpdate(id: number) {
+    this.#whole(() => {
+      const row = this.#row(id);
+      if (row && !row.tmdb.couldntUpdate) this.#saveTmdb(row, { ...row.tmdb, couldntUpdate: true });
+    });
+  }
+
+  /**
+   * The changes kept for undo have copies of items, with their details from
+   * TMDB. Those can't be kept longer than 6 months either (REQ-WATCH-6).
+   */
+  forgetChangesOlderThan(day: Date) {
+    const old = ["before", "after"].map((copy) => `json_extract(${copy}, '$.tmdb.checked') < ?1`).join(" OR ");
+    const { some } = this.#database.prepare(`SELECT EXISTS (SELECT 1 FROM changes WHERE ${old}) AS some`)
+      .get(day.toISOString())!;
+    if (some) this.#database.prepare(`DELETE FROM changes WHERE ${old}`).run(day.toISOString());
+  }
+
+  /** Every country that shows for this movie, looked up now. */
+  #withDetails(tmdb: TmdbDetails, { year, genre, services }: Details): TmdbDetails {
+    const checked = this.#now().toISOString();
+    const countries = new Set([...MY_COUNTRIES, ...tmdb.whereToWatch.map(({ country }) => country)]);
+    const whereToWatch = [...countries].map((country) => ({ country, services: services[country] ?? [], checked }));
+    return { ...tmdb, year, genre, checked, whereToWatch, couldntUpdate: false };
+  }
+
+  /** For what the app does by itself. It shows in every tab, but isn't a change to undo. */
+  #saveTmdb(row: Row, tmdb: TmdbDetails) {
+    this.#set(row.id, "tmdb", tmdb);
+    this.#countVersions(row.id, ["tmdb"]);
+  }
+
+  /** The change that this one belongs to, if it was made to the same item in the same tab. */
+  #whatItsPartOf(partOf: number | undefined, id: number, { tab = "" }: From): Change | undefined {
+    const whole = partOf === undefined ? undefined : this.#changeNumbered(partOf);
+    return whole?.itemId === id && whole.tab === tab ? whole : undefined;
   }
 
   markDone(id: number, extras: DoneExtras, from: From = {}): Outcome {
@@ -198,7 +399,7 @@ export class MyList {
       const row = this.#snapshot(id);
       if (!row || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       if (!row.isDone) return this.#saved(id);
-      const duplicates = confirmed.includes("duplicate") ? [] : this.#duplicates(row.title, row.type, id);
+      const duplicates = confirmed.includes("duplicate") ? [] : this.#duplicates(row, id);
       if (duplicates.length > 0) return this.#duplicateQuestion(duplicates, "move it back");
       this.#database.prepare("UPDATE items SET is_done = 0, position = ? WHERE id = ?").run(this.#bottom(), id);
       return this.#saved(id, this.#record(from, "move back", id, row, ["place"]));
@@ -263,7 +464,11 @@ export class MyList {
     }
     const now = this.#snapshot(itemId);
     if (!now || !after) return !now && !after;
-    return touched.every((field) => (field === "place" ? now.isDone === after.isDone : now[field] === after[field]));
+    return touched.every((field) => {
+      if (field === "place") return now.isDone === after.isDone;
+      // The app itself updates what comes from TMDB, and that never stops an undo.
+      return field === "tmdb" || now[field] === after[field];
+    });
   }
 
   #undo({ tab, itemId, kind, touched, before: target }: Change): number {
@@ -274,13 +479,13 @@ export class MyList {
       this.#database
         .prepare(
           `INSERT INTO items (id, title, type, year, genre, recommender, link, notes, date_watched_read, rating,
-             would_recommend, date_added, is_done, position, times_asked, versions)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             would_recommend, date_added, is_done, position, times_asked, versions, tmdb)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           itemId, target.title, target.type, target.year, target.genre, target.recommender, target.link, target.notes,
           target.dateWatchedRead, target.rating, target.wouldRecommend, target.dateAdded, target.isDone,
-          this.#bottom(), target.timesAsked, JSON.stringify(target.versions),
+          this.#bottom(), target.timesAsked, JSON.stringify(target.versions), JSON.stringify(target.tmdb),
         );
       this.#putBack(target);
     } else {
@@ -313,8 +518,9 @@ export class MyList {
     });
   }
 
-  #set(id: number, field: EditableField, value: string | number | null) {
-    this.#database.prepare(`UPDATE items SET ${COLUMNS[field]} = ? WHERE id = ?`).run(value, id);
+  #set(id: number, field: EditableField | "tmdb", value: string | number | TmdbDetails | null) {
+    const saved = typeof value === "object" && value !== null ? JSON.stringify(value) : value;
+    this.#database.prepare(`UPDATE items SET ${COLUMNS[field]} = ? WHERE id = ?`).run(saved, id);
   }
 
   // --- Numbering changes ---
@@ -332,16 +538,16 @@ export class MyList {
   }
 
   /** Makes an edit part of a change that's already written down, so they're undone together. */
-  #addTo({ id, itemId, touched }: Change, field: EditableField) {
-    this.#countVersions(itemId, [field]);
+  #addTo({ id, itemId, touched }: Change, added: Touched[]) {
+    this.#countVersions(itemId, added);
     this.#database
       .prepare("UPDATE changes SET touched = ?, after = ? WHERE id = ?")
-      .run(JSON.stringify([...new Set([...touched, field])]), JSON.stringify(this.#snapshot(itemId)), id);
+      .run(JSON.stringify([...new Set([...touched, ...added])]), JSON.stringify(this.#snapshot(itemId)), id);
   }
 
   #countVersions(itemId: number, touched: Touched[]) {
     this.#database.exec("UPDATE state SET revision = revision + 1");
-    const row = this.#snapshot(itemId);
+    const row = this.#row(itemId);
     if (!row) return;
     const { revision } = this.state();
     const versions: Versions = { ...row.versions };
@@ -360,8 +566,8 @@ export class MyList {
     return rows.map((row) => ({
       ...row,
       touched: JSON.parse(row.touched!) as Touched[],
-      before: row.before ? (JSON.parse(row.before) as Snapshot) : null,
-      after: row.after ? (JSON.parse(row.after) as Snapshot) : null,
+      before: row.before ? readSnapshot(row.before) : null,
+      after: row.after ? readSnapshot(row.after) : null,
     }));
   }
 
@@ -379,16 +585,21 @@ export class MyList {
     }
   }
 
-  #rows(): Row[] {
+  #row(id: number): Row | undefined {
+    return this.#rows("WHERE id = ?", id)[0];
+  }
+
+  #rows(where = "", ...values: number[]): Row[] {
     const rows = this.#database
       .prepare(
         `SELECT id, title, type, year, genre, recommender, link, notes, date_watched_read AS dateWatchedRead,
            rating, would_recommend AS wouldRecommend, date_added AS dateAdded,
-           is_done AS isDone, position, times_asked AS timesAsked, versions
-         FROM items ORDER BY position`,
+           is_done AS isDone, position, times_asked AS timesAsked, versions, tmdb
+         FROM items ${where} ORDER BY position`,
       )
-      .all();
-    return rows.map((row) => ({ ...row, versions: JSON.parse(String(row.versions)) }) as unknown as Row);
+      .all(...values);
+    const parsed = (value: unknown) => JSON.parse(String(value)) as unknown;
+    return rows.map((row) => ({ ...row, versions: parsed(row.versions), tmdb: parsed(row.tmdb) }) as unknown as Row);
   }
 
   #snapshot(id: number): Snapshot | null {
@@ -405,8 +616,8 @@ export class MyList {
     return Number(row!.bottom);
   }
 
-  #duplicates(title: string, type: Type, exceptId?: number): Row[] {
-    return this.#rows().filter((row) => row.id !== exceptId && isSame(row, { title, type }));
+  #duplicates(item: Comparable, exceptId?: number): Row[] {
+    return this.#rows().filter((row) => row.id !== exceptId && isSame(row, item));
   }
 
   /** Tidies what I typed into what gets saved, and adds any warnings to `messages`. */
@@ -423,7 +634,7 @@ export class MyList {
   #saved(itemId: number, change: number | null = null, messages: string[] = []) {
     return {
       result: "saved" as const, itemId, change, messages, askWhoRecommended: false, duplicateQuestion: null,
-      lists: this.lists(),
+      checkTitle: false, yearQuestion: null, lists: this.lists(),
     };
   }
 
@@ -477,10 +688,28 @@ function isOutOfDate({ version }: From, row: Row, field: Touched): boolean {
   return version !== undefined && version !== (row.versions[field] ?? 0);
 }
 
-/** The same title and type. Capitals don't matter, in any alphabet. */
-function isSame(a: { title: string; type: Type }, b: { title: string; type: Type }): boolean {
+type Comparable = Pick<Item, "title" | "type" | "tmdb">;
+
+/**
+ * The same title and type. Capitals don't matter, in any alphabet. If both are
+ * matched in TMDB, the year there must be the same too (REQ-ADD-2).
+ */
+function isSame(a: Comparable, b: Comparable): boolean {
   const plain = (title: string) => title.normalize("NFC").toLowerCase();
-  return a.type === b.type && plain(a.title) === plain(b.title);
+  if (a.type !== b.type || plain(a.title) !== plain(b.title)) return false;
+  const [yearA, yearB] = [tmdbYear(a), tmdbYear(b)];
+  return !yearA || !yearB || yearA === yearB;
+}
+
+/** With a label, the year there may be for the old title. */
+function tmdbYear({ tmdb }: Comparable): string {
+  return tmdb.label === null ? tmdb.year : "";
+}
+
+/** Changes made before the title check existed have nothing from TMDB. */
+function readSnapshot(text: string): Snapshot {
+  const snapshot = JSON.parse(text) as Snapshot;
+  return { ...snapshot, tmdb: snapshot.tmdb ?? nothingFromTmdb(snapshot.type) };
 }
 
 function duplicateQuestion(duplicates: Row[], change: string): string {

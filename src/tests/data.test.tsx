@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { startApp } from "../server/app.ts";
 import { defaultBackupPlaces } from "../server/backups.ts";
 import { defaultDatabaseFile, isDiskFull, openDatabase } from "../server/database.ts";
 import {
-  add, answer, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, TO_WATCH_READ,
+  add, answer, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, tmdb, TO_WATCH_READ,
 } from "./harness.tsx";
 
 const projectFolder = resolve(import.meta.dirname, "../..");
@@ -31,7 +32,7 @@ test("DATA-4: My list never goes to GitHub", async () => {
   const home = mkdtempSync(join(tmpdir(), "movies-and-books-home-"));
   const databaseFile = defaultDatabaseFile(home);
   const secret = randomUUID();
-  const running = await startApp({ databaseFile, backupPlaces: defaultBackupPlaces(home), port: 0 });
+  const running = await startApp({ databaseFile, backupPlaces: defaultBackupPlaces(home), port: 0, tmdb: tmdb.connect() });
   running.myList.add({ title: secret });
   await running.stop();
 
@@ -46,10 +47,27 @@ test("DATA-4: My list never goes to GitHub", async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
+// Covers CON-5. The real key is never read here: this looks for anything shaped like one.
+test("DATA-12: The TMDB key never goes to GitHub", () => {
+  // The long "API Read Access Token", and the short "API Key".
+  const key = /\beyJ[\w-]{10,}\.[\w-]{20,}\.[\w-]{20,}|\b(?!0{32})[0-9a-f]{32}\b/;
+  const madeUp = ["eyJhbGciOiJIUzI1NiJ9", "x".repeat(180), "y".repeat(43)].join(".");
+  expect(madeUp).toMatch(key);
+  expect("0123456789abcdef".repeat(2)).toMatch(key);
+
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: projectFolder, encoding: "utf8", maxBuffer: 1e9 });
+  const files = git("ls-files", "--cached", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
+  expect(files).toContain("src/server/tmdb-key.ts");
+  const found = files
+    .filter((file) => existsSync(join(projectFolder, file)))
+    .filter((file) => key.test(readFileSync(join(projectFolder, file), "utf8")));
+  expect(found).toEqual([]);
+});
+
 // Covers CON-4
 test("the app refuses to keep its database in the project folder", async () => {
   const databaseFile = join(projectFolder, "list.sqlite");
-  await expect(startApp({ databaseFile, backupPlaces: places, port: 0 })).rejects.toThrow(/project folder/);
+  await expect(startApp({ databaseFile, backupPlaces: places, port: 0, tmdb: tmdb.connect() })).rejects.toThrow(/project folder/);
   expect(existsSync(databaseFile)).toBe(false);
 });
 

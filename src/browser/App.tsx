@@ -2,12 +2,13 @@ import {
   useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore,
 } from "react";
 import type { Lists } from "../shared/types.ts";
+import { About } from "./About.tsx";
 import { AddForm } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
-import { createChanges } from "./changes.ts";
+import { type Ask, createChanges } from "./changes.ts";
 import { ItemRow } from "./ItemRow.tsx";
 import { useMessages } from "./messages.ts";
-import { type Question, QuestionDialog } from "./QuestionDialog.tsx";
+import { type AnswerTo, type Question, QuestionDialog } from "./QuestionDialog.tsx";
 import { SortableItems } from "./SortableItems.tsx";
 import { TypingContext, useTypingIn } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
@@ -32,16 +33,16 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   const { typing, isTyping, shown: lists } = useTypingIn(latest);
   const history = useSyncExternalStore(api.history.subscribe, api.history.get);
 
-  const ask = useCallback(
-    (question: Pick<Question, "kind" | "text" | "title">) =>
-      new Promise<string | null>((resolve) => {
-        const open: Question = {
+  const ask: Ask = useCallback(
+    <Q extends Question>(question: Omit<Q, "answer">) =>
+      new Promise<AnswerTo<Q>>((resolve) => {
+        const open = {
           ...question,
-          answer(value) {
+          answer(value: AnswerTo<Q>) {
             setQuestions((current) => current.filter((other) => other !== open));
             resolve(value);
           },
-        };
+        } as unknown as Q;
         setQuestions((current) => [...current, open]);
       }),
     [],
@@ -53,7 +54,11 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
         api,
         ask,
         say,
-        show: setLatest,
+        // An answer that took long, because of TMDB, can be older than what's on screen.
+        show: (lists) =>
+          setLatest((current) =>
+            current && current.listId === lists.listId && current.revision > lists.revision ? current : lists,
+          ),
         showMeanwhile: (update) => setLatest((current) => current && update(current)),
       }),
     [api, ask, say],
@@ -74,18 +79,22 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
     };
   }, [api, say]);
 
-  // A backup warning shows once, not again each time this tab checks.
-  const backupWarning = useRef<string | null>(null);
+  // A warning shows once, not again each time this tab checks.
+  const warnings = useRef(new Map<string, string | null>());
+  const warn = (about: string, text: string | null) => {
+    if ((warnings.current.get(about) ?? null) === text) return;
+    warnings.current.set(about, text);
+    say(about, text ? [text] : []);
+  };
   const check = useEffectEvent(async () => {
     if (!latest || document.visibilityState === "hidden") return;
     // If the app isn't running, my next change says so. Until then, keep checking.
     const updates = await api.updates(latest).catch(() => null);
     if (!updates) return;
     if (updates.lists) setLatest(updates.lists);
-    if (updates.backupWarning !== backupWarning.current) {
-      backupWarning.current = updates.backupWarning;
-      say("backup", updates.backupWarning ? [updates.backupWarning] : []);
-    }
+    warn("backup", updates.backupWarning);
+    warn("TMDB key", updates.tmdbWarning);
+    warn("TMDB is busy", updates.stillChecking && `TMDB is busy. Still checking “${updates.stillChecking}”…`);
   });
   const isOpen = latest !== null;
   useEffect(() => {
@@ -185,6 +194,9 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
             </section>
           </main>
         )}
+        <footer>
+          <About />
+        </footer>
       </div>
 
       {question && <QuestionDialog key={questionKey(question)} question={question} />}

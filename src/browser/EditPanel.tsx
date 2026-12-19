@@ -3,6 +3,7 @@ import { type EditableField, type Item, TYPES } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
 import { useTyping } from "./Typing.tsx";
 import { FIELD_WORDS, UnsavedBox } from "./UnsavedBox.tsx";
+import { LookUpAgain } from "./WhereToWatch.tsx";
 
 interface Props {
   item: Item;
@@ -18,8 +19,8 @@ export function EditPanel({ item, isDone, changes }: Props) {
       <TextField {...shared} field="title" label="Title" wide />
       <ChoiceField {...shared} field="type" label="Type" choices={TYPES} />
       <TextField {...shared} field="recommender" label="Recommended by" />
-      <TextField {...shared} field="year" label="Year" />
-      <TextField {...shared} field="genre" label="Genre" />
+      <TextField {...shared} field="year" label="Year" placeholder={fromTmdb(item.tmdb.year)} />
+      <TextField {...shared} field="genre" label="Genre" placeholder={fromTmdb(item.tmdb.genre)} />
       <TextField {...shared} field="link" label="Link" wide />
       <TextField {...shared} field="notes" label="Notes" wide multiline />
       {isDone && (
@@ -29,12 +30,16 @@ export function EditPanel({ item, isDone, changes }: Props) {
           <ChoiceField {...shared} field="wouldRecommend" label="Would recommend" choices={["", "Yes", "No"]} />
         </>
       )}
+      <LookUpAgain item={item} changes={changes} />
       <p className="wide added">
         Date added: {new Date(item.dateAdded).toLocaleDateString("en-GB", { dateStyle: "long" })}
       </p>
     </div>
   );
 }
+
+/** Shows in an empty field: TMDB's value counts until I type my own. */
+const fromTmdb = (value: string) => (value ? `${value} (from TMDB)` : undefined);
 
 interface FieldProps {
   item: Item;
@@ -45,7 +50,13 @@ interface FieldProps {
 
 const WONT_BE_SAVED = "won't be saved. Copy it now if you want to keep it.";
 
-function TextField({ item, field, label, changes, wide, multiline }: FieldProps & { wide?: boolean; multiline?: boolean }) {
+interface TextFieldProps extends FieldProps {
+  wide?: boolean;
+  multiline?: boolean;
+  placeholder?: string;
+}
+
+function TextField({ item, field, label, changes, wide, multiline, placeholder }: TextFieldProps) {
   const saved = String(item[field] ?? "");
   const latestVersion = fieldVersion(item, field);
   const { isDeleted, start, stop, unsaved, keepUnsaved } = useTyping();
@@ -113,6 +124,7 @@ function TextField({ item, field, label, changes, wide, multiline }: FieldProps 
 
   const common = {
     ref: input,
+    placeholder,
     value: typed?.text ?? saved,
     onChange: (event: { target: { value: string } }) => type(event.target.value),
     onBlur: () => void leave(),
