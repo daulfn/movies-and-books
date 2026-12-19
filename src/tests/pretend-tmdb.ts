@@ -11,29 +11,38 @@ export interface Entry {
   year?: number;
   genres?: string[];
   popularity?: number;
+  adult?: boolean;
+  hasPoster?: boolean;
   /** By country code, and by how it's offered, as TMDB says it. */
   services?: Record<string, Partial<Record<"flatrate" | "free" | "ads" | "rent" | "buy", string[]>>>;
 }
 
 export class PretendTmdb {
   entries: Entry[] = [];
-  /** "never answers": until the app stops. */
-  state: "works" | "unreachable" | "never answers" = "works";
+  /** "never answers": until the app stops. "broken": it answers with an error. "unreadable": with something that isn't an answer. */
+  state: "works" | "unreachable" | "never answers" | "broken" | "unreadable" = "works";
   /** How many more times it says there are too many searches. */
   timesBusy = 0;
+  /** How many seconds it asks the app to wait when there are too many searches. */
+  retryAfter: number | null = null;
   key: string | null = "pretend.tmdb.key";
   /** The titles it was asked for, and the movies it was asked about, e.g. "movie/949". */
   asked: string[] = [];
   /** How long the app waited, in milliseconds, each time it was too busy. */
   waits: number[] = [];
+  /** The most requests that waited their turn while it was answering another one. */
+  mostWaiting = 0;
   /** Holds back the app while it waits, until `goOn` is called. */
   isHeld = false;
   goOn: () => void = () => undefined;
 
   /** What the app uses to talk to it. Each start of the app has its own. */
   connect(): Tmdb {
-    return new Tmdb({
-      send: (url, init) => this.#answer(new URL(String(url)), init!),
+    const client: Tmdb = new Tmdb({
+      send: (url, init) => {
+        this.mostWaiting = Math.max(this.mostWaiting, client.waiting);
+        return this.#answer(new URL(String(url)), init!);
+      },
       readKey: async () => this.key,
       wait: async (milliseconds) => {
         // Shorter waits only keep the app under 10 requests a second.
@@ -42,6 +51,7 @@ export class PretendTmdb {
         if (this.isHeld) await new Promise<void>((resolve) => (this.goOn = resolve));
       },
     });
+    return client;
   }
 
   async #answer({ pathname, searchParams }: URL, { signal, headers }: RequestInit): Promise<Response> {
@@ -54,10 +64,17 @@ export class PretendTmdb {
     if (new Headers(headers).get("authorization") !== "Bearer pretend.tmdb.key") return new Response("{}", { status: 401 });
     if (this.timesBusy > 0) {
       this.timesBusy--;
-      return new Response("{}", { status: 429 });
+      const headers: HeadersInit = this.retryAfter === null ? {} : { "retry-after": String(this.retryAfter) };
+      return new Response("{}", { status: 429, headers });
     }
+    if (this.state === "broken") return new Response("{}", { status: 500 });
+    if (this.state === "unreadable") return new Response("<html>Sorry</html>");
     if (pathname === "/3/search/multi") {
-      const results = this.entries.filter((entry) => isFoundBy(entry, what)).map(summary);
+      const withAdult = searchParams.get("include_adult") === "true";
+      const results = this.entries
+        .filter((entry) => isFoundBy(entry, what) && (withAdult || !entry.adult))
+        .slice(0, 20)
+        .map(summary);
       return Response.json({ results: [...results, { id: 1, media_type: "person", name: what }] });
     }
     const entry = this.entries.find(({ kind = "movie", id }) => what === `${kind}/${id}`);
@@ -86,12 +103,12 @@ function isFoundBy({ title, originalTitle = "" }: Entry, typed: string): boolean
   return words(typed).every((word) => inTitle.some((other) => other.startsWith(word)));
 }
 
-function summary({ kind = "movie", id, title, originalTitle = title, year, popularity = 1 }: Entry) {
+function summary({ kind = "movie", id, title, originalTitle = title, year, popularity = 1, hasPoster = true }: Entry) {
   const date = year === undefined ? "" : `${year}-06-01`;
   const names = kind === "movie"
     ? { title, original_title: originalTitle, release_date: date }
     : { name: title, original_name: originalTitle, first_air_date: date };
-  return { id, media_type: kind, poster_path: `/${id}.jpg`, popularity, ...names };
+  return { id, media_type: kind, poster_path: hasPoster ? `/${id}.jpg` : null, popularity, ...names };
 }
 
 export const HEAT: Entry = {

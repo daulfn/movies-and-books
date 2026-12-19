@@ -55,6 +55,26 @@ test("WATCH-3: Refresh", async () => {
 });
 
 // Covers REQ-WATCH-4
+test("Refresh also updates the year and genre from TMDB, but what I typed stays", async () => {
+  await matchedOn("2026-12-11", HEAT);
+  await givenMatched(BUDAPEST);
+  await openTab();
+  await edit(BUDAPEST.title, "Year", "2015");
+  await edit(BUDAPEST.title, "Genre", "Adventure");
+  await waitFor(() => expect(card(BUDAPEST.title)).toContain("Adventure (typed by me)"));
+  tmdb.entries = [{ ...HEAT, year: 1996, genres: ["Crime"] }, { ...BUDAPEST, year: 2016, genres: ["Drama"] }];
+  expect(card("Heat")).toContain("1995 (from TMDB)");
+  await click(BUDAPEST.title, "Refresh");
+  await click("Heat", "Edit");
+  await click("Heat", "Refresh");
+  await waitFor(() => expect(card("Heat")).toContain("1996 (from TMDB)"));
+  expect(card("Heat")).toContain("Crime (from TMDB)");
+  await waitFor(() => expect(card(BUDAPEST.title)).toContain("TMDB calls this Drama"));
+  expect(card(BUDAPEST.title)).toContain("2015 (typed by me)");
+  expect(card(BUDAPEST.title)).toContain("Adventure (typed by me)");
+});
+
+// Covers REQ-WATCH-4
 test("WATCH-4: Refresh fails", async () => {
   await matchedOn("2026-12-11", HEAT);
   tmdb.state = "unreachable";

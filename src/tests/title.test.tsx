@@ -340,6 +340,52 @@ test("the closest matches come first", async () => {
   expect(names).toEqual(["Heat (1995)", "WWE Heat (1998, TV show)", null]);
 });
 
+// Covers REQ-TITLE-3
+test("at most 20 matches show", async () => {
+  tmdb.entries = Array.from({ length: 25 }, (_, index) => ({ id: index + 1, title: "Heat", year: 1990 + index }));
+  await openTab();
+  await addMovie("Heat");
+  const { getAllByRole } = await expectMatches("Heat (1990)", "Heat (2009)", "None of these");
+  expect(getAllByRole("button")).toHaveLength(21);
+});
+
+// Covers REQ-TITLE-1, REQ-TITLE-3
+test("at most 20 matches show when the app guesses, too", async () => {
+  // Leaving out "Blue" finds some of these, and leaving out "Sea" finds the others.
+  tmdb.entries = ["Quiet Blus Sea", "Quiet Blue See"].flatMap((title, group) =>
+    Array.from({ length: 15 }, (_, index) => ({ id: group * 100 + index + 1, title, year: 1990 + index })));
+  await openTab();
+  await addMovie("Quiet Blue Sea");
+  await expectQuestion(/Did you mean:/);
+  const { getAllByRole } = await expectMatches("None of these");
+  expect(getAllByRole("button")).toHaveLength(21);
+});
+
+// Covers REQ-TITLE-1
+test("adult titles are found like any other", async () => {
+  tmdb.entries = [{ ...HEAT, id: 77, title: "Late Night Heat", year: 1999, adult: true }];
+  await openTab();
+  await addMovie("Late Night Heat");
+  await pick("Late Night Heat (1999)");
+  await expectCard("Late Night Heat", "1999 (from TMDB)");
+});
+
+// Covers REQ-TITLE-3
+test("a match without a year or a poster can be picked too", async () => {
+  tmdb.entries = [
+    { id: 5, title: "Heat", hasPoster: false },
+    { kind: "tv", id: 6, title: "Heat", hasPoster: false },
+  ];
+  await openTab();
+  await addMovie("Heat");
+  const { getByRole, queryAllByRole } = await expectMatches("Heat", "Heat (TV show)");
+  expect(queryAllByRole("img", { hidden: true })).toEqual([]);
+  expect(getByRole("button", { name: "Heat" }).querySelector("img")).toBeNull();
+  await pick("Heat");
+  await waitFor(() => expect(card("Heat")).not.toMatch(/pick a match|not checked/));
+  expect(card("Heat")).not.toContain("from TMDB");
+});
+
 // Covers REQ-TITLE-6
 test("TITLE-24: TMDB is busy", async () => {
   tmdb.entries = [HEAT];
@@ -408,6 +454,20 @@ describe("the box with matches", () => {
     await add({ Title: "Heat" });
     const dialog = await expectQuestion(/Which one do you mean\?/);
     fireEvent.click(dialog.parentElement!);
+    await expectQuestion(/Who recommended this\?/);
+    await answer("Skip");
+    await expectCard("Heat", "pick a match");
+  });
+
+  // Covers REQ-TITLE-3
+  test("Esc closes it too, and other keys don't", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    await add({ Title: "Heat" });
+    await expectQuestion(/Which one do you mean\?/);
+    await user.keyboard("a");
+    await expectQuestion(/Which one do you mean\?/);
+    await user.keyboard("{Escape}");
     await expectQuestion(/Who recommended this\?/);
     await answer("Skip");
     await expectCard("Heat", "pick a match");
@@ -514,6 +574,20 @@ describe("changing a title or type", () => {
     expect(undoBar("Undo").disabled).toBe(true);
   });
 
+  // Covers REQ-ADD-3
+  test("Yes to the duplicate question keeps the new title and its match", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await pick("Heat (1995)");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to change it\?/);
+    await answer("Yes");
+    await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+    await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+    expect(card("Heat")).not.toContain("pick a match");
+  });
+
   // Covers REQ-ADD-3, REQ-EDIT-3
   test.each(["No", "closing the tab"])("the same when the new title isn't in TMDB (%s)", async (way) => {
     await givenChecked("Anna's film");
@@ -592,6 +666,70 @@ describe("when TMDB is busy", () => {
   });
 });
 
+describe("when TMDB is busy and says how long to wait", () => {
+  // Covers REQ-TITLE-6
+  test.each([
+    ["a little", 3, [3_000, 3_000, 4_000, 8_000, 13_000]],
+    ["more than 16 seconds", 20, [20_000, 11_000]],
+    ["more than 30 seconds", 60, [31_000]],
+  ])("%s: the app keeps trying for about 30 seconds in all", async (_howLong, seconds, waits) => {
+    tmdb.timesBusy = 100;
+    tmdb.retryAfter = seconds;
+    await openTab();
+    await addMovie("Heat");
+    await expectCard("Heat", "not verified, TMDB unreachable");
+    expect(tmdb.waits.slice(0, waits.length)).toEqual(waits);
+    // Once more after the last wait, and then it stops.
+    expect(tmdb.asked.slice(0, waits.length + 1)).toEqual(Array(waits.length + 1).fill("Heat"));
+  });
+
+  // Covers REQ-TITLE-6
+  test("if it can be reached again after that, the movie is checked", async () => {
+    tmdb.entries = [HEAT];
+    tmdb.timesBusy = 1;
+    tmdb.retryAfter = 20;
+    await openTab();
+    await addMovie("Heat");
+    await pick("Heat (1995)");
+    await expectCard("Heat", "1995 (from TMDB)");
+    expect(tmdb.waits).toEqual([20_000]);
+  });
+});
+
+// Covers REQ-TITLE-6
+test.each(["broken", "unreadable"] as const)("if TMDB's answer is %s, it counts as unreachable", async (state) => {
+  tmdb.entries = [HEAT];
+  tmdb.state = state;
+  await openTab();
+  await addMovie("Heat");
+  await expectCard("Heat", "not verified, TMDB unreachable");
+  await expectMessage("Couldn't check “Heat”: TMDB can't be reached.");
+  tmdb.state = "works";
+  await edit("Heat", "Notes", "Loud");
+  await checked();
+  expect(card("Heat")).toContain("pick a match");
+});
+
+// Covers CON-5
+test("the app refuses a match or a country it doesn't know", async () => {
+  const id = await givenMatched(HEAT);
+  const { listId } = await (await fetch(`${app.url}/api/lists`)).json() as { listId: string };
+  const send = async (path: string, body: object) => {
+    const response = await fetch(`${app.url}/api/items/${id}/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tab: "x", list: listId, version: 0, confirmed: [], ...body }),
+    });
+    return [response.status, await response.json()];
+  };
+  for (const match of ["Heat", { kind: "person", id: 1 }, { kind: "movie" }, { kind: "movie", id: "949" }]) {
+    expect((await send("match", { match }))[0]).toBe(400);
+  }
+  expect(await send("match", { match: { kind: "person", id: 1 } })).toEqual([400, { error: "unknown match" }]);
+  expect(await send("look-up", { country: "Atlantis" })).toEqual([400, { error: "unknown country" }]);
+  expect(tmdb.asked).toEqual([]);
+});
+
 describe("the TMDB key", () => {
   // Covers REQ-TITLE-6
   test.each([["missing", null], ["refused", "wrong"]])("when it's %s, the app says what to do", async (_why, key) => {
@@ -635,13 +773,11 @@ test("thousands of movies waiting to be checked are read one at a time", async (
   for (let index = 0; index < 3_000; index++) insert.run(`Movie ${index}`, index);
   app.database.exec("COMMIT");
   tmdb.entries = [{ id: 8, title: "Movie", year: 2000 }];
-  let most = 0;
-  const client = app.tmdb;
-  const look = setInterval(() => (most = Math.max(most, client.waiting)), 0);
   app.checks.useMyList();
   await app.checks.finished();
-  clearInterval(look);
-  expect(most).toBeLessThanOrEqual(1);
+  expect(tmdb.asked.length).toBeGreaterThanOrEqual(3_000);
+  // While TMDB answers one, no other request may already be waiting.
+  expect(tmdb.mostWaiting).toBe(0);
   const left = app.database.prepare("SELECT count(*) AS count FROM items WHERE tmdb LIKE '%not checked yet%'").get();
   expect(left).toEqual({ count: 0 });
 }, 60_000);

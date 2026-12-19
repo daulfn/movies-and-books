@@ -6,9 +6,10 @@ import { readTmdbKey } from "./tmdb-key.ts";
 
 /** At most 10 requests a second. TMDB's own limit is around 40. */
 const BETWEEN_REQUESTS = 100;
-/** How long to wait, in milliseconds, each time TMDB says there are too many: about 30 seconds in all. */
+/** How long to wait, in milliseconds, each time TMDB says there are too many. */
 const WAITS_WHEN_BUSY = [1_000, 2_000, 4_000, 8_000, 16_000];
-const LONGEST_WAIT = WAITS_WHEN_BUSY.at(-1)!;
+/** About 30 seconds, also when TMDB asks for longer waits (REQ-TITLE-6). */
+const LONGEST_WAIT_IN_ALL = WAITS_WHEN_BUSY.reduce((sum, wait) => sum + wait, 0);
 const LONGEST_REQUEST = 10_000;
 
 /** Searches I just made aren't sent again. */
@@ -86,7 +87,7 @@ export class Tmdb {
   async search(title: string, fresh = false): Promise<Found[]> {
     const kept = this.#searches.get(title);
     if (kept && !fresh && performance.now() - kept.at < SEARCHES_KEPT_FOR) return kept.found;
-    const answer = await this.#ask("search/multi", { query: title, include_adult: "false", language: "en-US" });
+    const answer = await this.#ask("search/multi", { query: title, include_adult: "true", language: "en-US" });
     const found = list(answer.results).flatMap(asFound);
     this.#searches.delete(title);
     this.#searches.set(title, { found, at: performance.now() });
@@ -145,15 +146,17 @@ export class Tmdb {
   /** Sends one request. If TMDB says there are too many, waits and tries again, longer each time. */
   async #answer(job: Job): Promise<Json> {
     try {
-      for (const wait of [...WAITS_WHEN_BUSY, null]) {
+      let left = LONGEST_WAIT_IN_ALL;
+      for (let time = 0; ; time++) {
         const response = await this.#request(job);
         if (response.status !== 429) return await this.#read(response);
+        if (left <= 0) throw new Unreachable("busy");
         const asked = Number(response.headers.get("retry-after")) * 1_000 || 0;
-        if (wait === null || asked > LONGEST_WAIT) break;
+        const wait = Math.min(Math.max(WAITS_WHEN_BUSY[time] ?? 0, asked), left);
+        left -= wait;
         this.isBusy = true;
-        await this.#wait(Math.max(wait, asked), this.#stopping.signal);
+        await this.#wait(wait, this.#stopping.signal);
       }
-      throw new Unreachable("busy");
     } finally {
       this.isBusy = false;
     }

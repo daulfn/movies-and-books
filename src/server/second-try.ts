@@ -1,5 +1,8 @@
 import type { Found } from "../shared/types.ts";
 
+/** REQ-TITLE-3. TMDB gives 20 at a time, but the second try searches several times. */
+const MOST_MATCHES = 20;
+
 type Search = (title: string) => Promise<Found[]>;
 
 /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */
@@ -8,7 +11,7 @@ export async function findMatches(typed: string, search: Search): Promise<{ matc
   // "Heat" before "WWE Heat". Otherwise, TMDB's own order.
   const isExact = ({ title, originalTitle }: Found) => [title, originalTitle].some((name) => plain(name) === plain(typed));
   const closest = exact.toSorted((a, b) => Number(isExact(b)) - Number(isExact(a)));
-  return exact.length > 0 ? { matches: closest, isGuess: false } : { matches: await secondTry(typed, search), isGuess: true };
+  return exact.length > 0 ? { matches: closest.slice(0, MOST_MATCHES), isGuess: false } : { matches: await secondTry(typed, search), isGuess: true };
 }
 
 // REQ-TITLE-1: when TMDB finds nothing for what I typed, search with parts of
@@ -27,7 +30,7 @@ async function secondTry(typed: string, search: Search): Promise<Found[]> {
         if (isAlmost(one, typed)) found.set(`${one.kind} ${one.id}`, one);
       }
     }
-    if (found.size > 0) return [...found.values()].sort((a, b) => b.popularity - a.popularity);
+    if (found.size > 0) return [...found.values()].sort((a, b) => b.popularity - a.popularity).slice(0, MOST_MATCHES);
   }
   return [];
 }
