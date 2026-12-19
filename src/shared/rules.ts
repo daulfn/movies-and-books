@@ -1,0 +1,50 @@
+// Small rules that both the browser screen and the background program need.
+
+import type { Place } from "./types.ts";
+
+/** CON-10: the most characters each field can have. */
+export const LIMITS = { title: 300, recommender: 100, genre: 100, link: 2_000, notes: 10_000 } as const;
+
+const PLURALS: Record<keyof typeof LIMITS, string> = {
+  title: "Titles",
+  recommender: "Recommenders",
+  genre: "Genres",
+  link: "Links",
+  notes: "Notes",
+};
+
+export function hasLimit(field: string): field is keyof typeof LIMITS {
+  return Object.hasOwn(LIMITS, field);
+}
+
+/** Cuts text to the field's limit. Counts whole characters, so an emoji is never cut in half. */
+export function cutToLimit(field: string, text: string): string {
+  if (!hasLimit(field) || text.length <= LIMITS[field]) return text;
+  return Array.from(text).slice(0, LIMITS[field]).join("");
+}
+
+export function limitMessage(field: keyof typeof LIMITS): string {
+  return `${PLURALS[field]} can be up to ${LIMITS[field].toLocaleString("en-GB")} characters. The rest was cut.`;
+}
+
+/** The list with one item moved. Unchanged if the item, or the one to put it next to, isn't on it. */
+export function withMoved<T extends { id: number }>(list: T[], id: number, place: Place): T[] {
+  const item = list.find((other) => other.id === id);
+  const others = list.filter((other) => other.id !== id);
+  if (!item) return list;
+  if (place === "top") return [item, ...others];
+  if (place === "bottom") return [...others, item];
+  const target = others.findIndex((other) => other.id === place.of);
+  if (target === -1) return list;
+  return others.toSpliced(place.side === "below" ? target + 1 : target, 0, item);
+}
+
+export const FUTURE_YEAR_QUESTION = "This year is in the future. Are you sure?";
+
+export function isWholeNumber(text: string): boolean {
+  return /^-?\d+$/.test(text.trim());
+}
+
+export function isFutureYear(year: string, now: Date): boolean {
+  return isWholeNumber(year) && Number(year) > now.getFullYear();
+}

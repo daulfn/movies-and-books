@@ -104,13 +104,13 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-NUDGE-1` If an item has no **recommender**, the app asks **at most twice**:
   1. when I add the item, and
   2. when I mark it done.
-- `REQ-NUDGE-2` Each time I can answer or **Skip**. After two skips it never asks again for that item. I can add or change the recommender any time by editing the item, for example if I made a mistake. Answering or skipping is part of adding the item or marking it done, so undoing that change undoes the answer or Skip too, and the app asks again the next time. If I mark an item done and close the tab, or don’t answer Claude, instead of answering “Who recommended this?”, the item is still done, and no answer counts as a Skip. When marking done, “Who recommended this?” comes last, after the date, rating and “would recommend” (3.3), as it does when adding.
+- `REQ-NUDGE-2` Each time I can answer or **Skip**. Once it has asked twice, it never asks again for that item, even if I later clear the recommender. I can add or change the recommender any time by editing the item, for example if I made a mistake. Answering or skipping is part of adding the item or marking it done, so undoing that change undoes the answer or Skip too, and the app asks again the next time. If I mark an item done and close the tab, or don’t answer Claude, instead of answering “Who recommended this?”, the item is still done, and no answer counts as a Skip. When marking done, “Who recommended this?” comes last, after the date, rating and “would recommend” (3.3), as it does when adding.
 - `REQ-NUDGE-3` If I answered on the first nudge, it never nudges me again, unless I later clear the recommender: then it asks when I mark it done.
 
 ### 3.5 Order: my own priority
 
 - `REQ-ORDER-1` The **To watch / read** list is in **my priority order**: the first item is the one I want to watch or read first.
-- `REQ-ORDER-2` I can move any item on To watch / read **up or down**, or **straight to the top**, and the order is saved. If my tab hasn’t caught up yet with a change made elsewhere, a move uses the saved order, not the one on my screen, and my tab then shows the result.
+- `REQ-ORDER-2` I can move any item on To watch / read **up or down**, or **straight to the top or bottom**, and the order is saved. If my tab hasn’t caught up yet with a change made elsewhere, a move uses the saved order, not the one on my screen, and my tab then shows the result.
 - `REQ-ORDER-3` **New items are added at the bottom** and stay there until I move them.
 - `REQ-ORDER-4` The **Done** list is ordered by when I marked each item done, not by the optional date I typed. The most recently done item is at the bottom.
 
@@ -127,7 +127,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
 - `REQ-EDIT-2` I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
-- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add.
+- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add. If I close the tab while typing in an existing item's field, my text is saved. If I close it before answering a question about a change to an existing item (a duplicate, or a year in the future), or before I finish marking an item done, the change isn't made.
 - `REQ-EDIT-4` A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
 - `REQ-EDIT-5` I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux). Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top). If that item is no longer on the list, it goes just below the nearest item above it that still is (or at the top). Undo never asks about duplicates: if undoing brings back an item with the same title as another one, both stay. It remembers my last 100 changes. Undo history is cleared when I close the tab; after that, changes are permanent. If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab. Every change can be undone: adding, editing, deleting, reordering, marking done and moving back. While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change. Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8). Undo says what it undid. I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux). Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
 - `REQ-EDIT-6` Any change, made in another tab or through Claude, shows up in every open tab within 5 seconds, without reloading. Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved. If something else changes **the same field** I'm typing in:
@@ -507,6 +507,19 @@ These become the tests. How to read them:
 - **And** in tab 2 I move C to the top, and tab 1 still shows A, B, C
 - **When** in tab 1 I move B up
 - **Then** To watch / read is C, B, A, in both tabs
+
+**ORDER-7: Straight to the top or bottom** *(slice 1a)* · covers `REQ-ORDER-2`
+
+- **Given** To watch / read is A, B, C
+- **When** I click "Move to top" on C
+- **Then** the list is C, A, B
+- **And** when I click "Move to bottom" on C, the list is A, B, C again
+
+**ORDER-8: No button that does nothing** *(slice 1a)* · covers `REQ-ORDER-2`
+
+- **Given** To watch / read is A, B, C
+- **When** I look at the buttons on each card
+- **Then** A has only "Move to bottom", C has only "Move to top", and B has both
 
 ### DONE: marking done (3.3)
 
@@ -1069,7 +1082,7 @@ Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
 
   Anything changed after that backup is lost, but the replaced file is kept in case I need something from it. A restore also clears all undo history, in every tab and for Claude, and open tabs reload with the restored list.
 - `CON-9` **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and I don't merge a change unless they pass. GitHub can’t block failing merges on a private repository without a paid plan, so nothing blocks a merge: I just don’t merge a change that fails.
-- `CON-10` **Limits**, to catch mistakes such as pasting a whole web page into a note: title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words). Text that is too long is cut to the limit, the rest of the change is saved, and the app warns me about the limit. A rating outside 1 to 5 is refused: the rest of the change is saved, and the app says the rating must be 1 to 5. A title over 300 characters is cut like any other field; only a blank title stops Add. The year is saved as I type it, with no earliest year, because books can be very old; if it isn’t a whole number, the app warns me but keeps it. If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → it isn't saved, and I can correct it. Years filled in from TMDB aren't asked about. No limit on the number of items. If the disk fills up, the app says it couldn't save and keeps everything already saved.
+- `CON-10` **Limits**, to catch mistakes such as pasting a whole web page into a note: title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words). Text that is too long is cut to the limit, the rest of the change is saved, and the app warns me about the limit. A rating outside 1 to 5 is refused: the rest of the change is saved, and the app says the rating must be 1 to 5. If the item already had a rating, that rating stays. A title over 300 characters is cut like any other field; only a blank title stops Add. The year is saved as I type it, with no earliest year, because books can be very old; if it isn’t a whole number, the app warns me but keeps it. If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → it isn't saved, and I can correct it. Years filled in from TMDB aren't asked about. No limit on the number of items. If the disk fills up, the app says it couldn't save and keeps everything already saved.
 
 ## 7. Build plan
 

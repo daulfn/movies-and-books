@@ -1,0 +1,203 @@
+import { within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import {
+  add, answer, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
+  given, openTab, row, settled, TO_WATCH_READ,
+} from "./harness.tsx";
+
+// Covers REQ-ORDER-3, REQ-DONE-1
+test("ADD-1: New items go to the bottom", async () => {
+  given({ title: "A" });
+  given({ title: "B" });
+  await openTab();
+  await add({ Title: "Past Lives" });
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["A", "B", "Past Lives"]);
+});
+
+// Covers REQ-ADD-1
+test("ADD-2: Type defaults to Movie", async () => {
+  await openTab();
+  await add({ Title: "Past Lives" });
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+  expect(within(row("Past Lives")).getByText("Movie")).toBeTruthy();
+});
+
+// Covers REQ-ADD-1
+test("ADD-3: Blank title is refused", async () => {
+  await openTab();
+  await add({});
+  await expectMessage("A title is needed.");
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, []);
+});
+
+// Covers REQ-ADD-1
+test("ADD-4: Title of only spaces is refused", async () => {
+  await openTab();
+  await add({ Title: "   " });
+  await expectMessage("A title is needed.");
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, []);
+});
+
+// Covers REQ-DONE-1
+test("ADD-5: First item on an empty list", async () => {
+  await openTab();
+  await expectTitles(TO_WATCH_READ, []);
+  await add({ Title: "Past Lives" });
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+  await expectTitles(DONE, []);
+});
+
+// Covers REQ-ADD-2
+test("ADD-6: Duplicate, then no", async () => {
+  given({ title: "Past Lives" });
+  await openTab();
+  await add({ Title: "past lives" });
+  await expectQuestion(/“Past Lives” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("No");
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+});
+
+// Covers REQ-ADD-2
+test("ADD-7: Duplicate on Done, then yes", async () => {
+  given({ title: "A" });
+  given({ title: "Past Lives" }, DONE);
+  await openTab();
+  await add({ Title: "Past Lives" });
+  await expectQuestion(/“Past Lives” is already on Done\. Do you still want to add it\?/);
+  await answer("Yes");
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["A", "Past Lives"]);
+  await expectTitles(DONE, ["Past Lives"]);
+});
+
+// Covers CON-10
+test("ADD-9: Notes over the limit are cut", async () => {
+  await openTab();
+  await add({ Title: "Past Lives", Notes: "n".repeat(10_000) + "EXTRA" });
+  await answer("Skip");
+  await expectMessage("Notes can be up to 10,000 characters.");
+  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+  expect(within(row("Past Lives")).getByText(/^n+$/).textContent).toBe("n".repeat(10_000));
+});
+
+// Covers REQ-ADD-2
+test("ADD-11: Closing the tab before answering", async () => {
+  given({ title: "A" });
+  given({ title: "Past Lives" }, DONE);
+  await openTab();
+  await add({ Title: "Past Lives" });
+  await expectQuestion(/already on Done/);
+  await answer("Yes");
+  await expectQuestion(/Who recommended this\?/);
+  await closeTab();
+  await openTab();
+  await expectTitles(DONE, ["Past Lives"]);
+  await expectTitles(TO_WATCH_READ, ["A", "Past Lives"]);
+  expect(within(row("Past Lives")).queryByText(/Recommended by/)).toBeNull();
+});
+
+// Covers CON-10
+test("ADD-12: Title over the limit", async () => {
+  await openTab();
+  await add({ Title: "t".repeat(300) + "EXTRA" });
+  await answer("Skip");
+  await expectMessage("Titles can be up to 300 characters.");
+  await expectTitles(TO_WATCH_READ, ["t".repeat(300)]);
+});
+
+// Covers REQ-ADD-3
+test("ADD-14: Renaming to a title already on my list", async () => {
+  given({ title: "Piranesi", type: "Book" });
+  given({ title: "Piranesy", type: "Book" });
+  await openTab();
+  await edit("Piranesy", "Title", "Piranesi");
+  await expectQuestion(/“Piranesi” is already on To watch \/ read\. Do you still want to change it\?/);
+  await answer("Yes");
+  await expectTitles(TO_WATCH_READ, ["Piranesi", "Piranesi"]);
+});
+
+// Covers REQ-ADD-2
+test("ADD-16: A space at the end doesn’t hide a duplicate", async () => {
+  given({ title: "Past Lives" });
+  await openTab();
+  await add({ Title: "Past Lives " });
+  await expectQuestion(/“Past Lives” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("Yes");
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["Past Lives", "Past Lives"]);
+});
+
+// --- Requirements without an example of their own ---
+
+// Covers REQ-ADD-2
+test("a duplicate question I didn't answer counts as Yes", async () => {
+  given({ title: "Past Lives" });
+  await openTab();
+  await add({ Title: "Past Lives" });
+  await expectQuestion(/already on To watch \/ read/);
+  await closeTab();
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["Past Lives", "Past Lives"]);
+});
+
+// Covers REQ-ADD-2
+test("the same title with a different type is not a duplicate", async () => {
+  given({ title: "Dune", type: "Book", recommender: "Anna" });
+  await openTab();
+  await add({ Title: "Dune", "Recommended by": "Anna" });
+  await expectTitles(TO_WATCH_READ, ["Dune", "Dune"]);
+  expectNoQuestion();
+});
+
+// Covers REQ-ADD-2
+test("capitals don't matter in other alphabets either", async () => {
+  given({ title: "Време разделно" });
+  await openTab();
+  await add({ Title: "ВРЕМЕ РАЗДЕЛНО" });
+  await expectQuestion(/“Време разделно” is already on/);
+});
+
+// Covers REQ-ADD-3
+test("renaming to a duplicate: No, or closing the tab, changes nothing", async () => {
+  given({ title: "Piranesi", type: "Book" });
+  given({ title: "Piranesy", type: "Book" });
+  await openTab();
+  const field = await edit("Piranesy", "Title", "Piranesi");
+  await answer("No");
+  expect(field.value).toBe("Piranesy");
+  await edit("Piranesy", "Title", "Piranesi");
+  await expectQuestion(/already on/);
+  await closeTab();
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["Piranesi", "Piranesy"]);
+});
+
+// Covers REQ-ADD-1
+test("only web addresses are clickable links", async () => {
+  given({ title: "Video", link: "https://example.com/v" });
+  given({ title: "Shelf", link: "top shelf" });
+  given({ title: "Script", link: "javascript:alert(1)" });
+  await openTab();
+  expect(within(row("Video")).getByRole("link").getAttribute("href")).toBe("https://example.com/v");
+  expect(within(row("Shelf")).getByText("top shelf")).toBeTruthy();
+  expect(within(row("Shelf")).queryByRole("link")).toBeNull();
+  expect(within(row("Script")).queryByRole("link")).toBeNull();
+});
+
+// Covers CON-10
+test("a future year typed while adding is asked about once, then added", async () => {
+  await openTab();
+  await add({ Title: "Dune: Part Three", "Recommended by": "Anna", Year: "2028" });
+  await expectQuestion(/This year is in the future\. Are you sure\?/);
+  await answer("Yes");
+  await expectTitles(TO_WATCH_READ, ["Dune: Part Three"]);
+  expect(within(row("Dune: Part Three")).getByText(/2028/)).toBeTruthy();
+  expectNoQuestion();
+});
