@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { startApp } from "../server/app.ts";
+import { defaultBackupPlaces } from "../server/backups.ts";
 import { defaultDatabaseFile, isDiskFull, openDatabase } from "../server/database.ts";
 import {
-  add, answer, app, closeTab, edit, expectMessage, expectTitles, given, openTab, TO_WATCH_READ,
+  add, answer, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, TO_WATCH_READ,
 } from "./harness.tsx";
 
 const projectFolder = resolve(import.meta.dirname, "../..");
@@ -30,7 +31,7 @@ test("DATA-4: My list never goes to GitHub", async () => {
   const home = mkdtempSync(join(tmpdir(), "movies-and-books-home-"));
   const databaseFile = defaultDatabaseFile(home);
   const secret = randomUUID();
-  const running = await startApp({ databaseFile, port: 0 });
+  const running = await startApp({ databaseFile, backupPlaces: defaultBackupPlaces(home), port: 0 });
   running.myList.add({ title: secret });
   await running.stop();
 
@@ -48,7 +49,7 @@ test("DATA-4: My list never goes to GitHub", async () => {
 // Covers CON-4
 test("the app refuses to keep its database in the project folder", async () => {
   const databaseFile = join(projectFolder, "list.sqlite");
-  await expect(startApp({ databaseFile, port: 0 })).rejects.toThrow(/project folder/);
+  await expect(startApp({ databaseFile, backupPlaces: places, port: 0 })).rejects.toThrow(/project folder/);
   expect(existsSync(databaseFile)).toBe(false);
 });
 

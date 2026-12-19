@@ -521,6 +521,12 @@ These become the tests. How to read them:
 - **When** I look at the buttons on each card
 - **Then** A has only "Move to bottom", C has only "Move to top", and B has both
 
+**ORDER-9: The item I drop next to is gone** *(slice 1b)* · covers `REQ-ORDER-2`
+
+- **Given** To watch / read is A, B, C in two tabs, and I delete A in tab 2
+- **When** in tab 1, which still shows A, I drag B above A
+- **Then** the list is B, C, and the app says "A was changed elsewhere. Here's the latest."
+
 ### DONE: marking done (3.3)
 
 **DONE-1: Done with rating** *(slice 1a)* · covers `REQ-DONE-2`, `REQ-DONE-3`
@@ -833,6 +839,12 @@ These become the tests. How to read them:
 - **When** in tab 1 I click Undo
 - **Then** To watch / read is A, C
 
+**EDIT-34: Cmd+Z in a field I haven't typed in** *(slice 1b)* · covers `REQ-EDIT-5`
+
+- **Given** I changed Heat's genre from "Crime" to "Drama" and pressed Tab, so the cursor is in the next field
+- **When** I press Cmd+Z without typing anything
+- **Then** Heat's genre is "Crime" again
+
 ### DATA: saving and backup (section 6)
 
 **DATA-1: Survives a restart** *(slice 1a)* · covers `CON-3`
@@ -918,6 +930,13 @@ These become the tests. How to read them:
 - **Given** my list has A, B, C
 - **When** I restart the laptop, log in and open the app from my bookmark
 - **Then** the app opens and shows A, B, C, without me starting anything
+
+**DATA-14: No backup possible** *(slice 1b)* · covers `CON-7`
+
+- **Given** the backup can't be saved in Google Drive or on my laptop
+- **When** the daily backup runs
+- **Then** the app works as usual, warns "Couldn't back up today" and says why
+- **And** it tries again the next time I use my list
 
 ### CHAT: through Claude (3.8)
 

@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type EditableField, type Item, TYPES } from "../shared/types.ts";
-import type { Changes } from "./changes.ts";
+import { type Changes, fieldVersion } from "./changes.ts";
+import { useTyping } from "./Typing.tsx";
+import { FIELD_WORDS, UnsavedBox } from "./UnsavedBox.tsx";
 
 interface Props {
   item: Item;
@@ -41,54 +43,109 @@ interface FieldProps {
   changes: Changes;
 }
 
+const WONT_BE_SAVED = "won't be saved. Copy it now if you want to keep it.";
+
 function TextField({ item, field, label, changes, wide, multiline }: FieldProps & { wide?: boolean; multiline?: boolean }) {
   const saved = String(item[field] ?? "");
-  /** What I'm typing, until it's saved. Null when the field shows the saved text. */
-  const [typed, setTyped] = useState<string | null>(null);
+  const latestVersion = fieldVersion(item, field);
+  const { isDeleted, start, stop, unsaved, keepUnsaved } = useTyping();
+  /**
+   * What I'm typing, until it's saved, and the version of the saved text it
+   * replaces. Null when the field shows the saved text.
+   */
+  const [typed, setTyped] = useState<{ text: string; version: number } | null>(null);
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  /** The edit that's being saved, and the field's version after it. */
+  const saving = useRef<Promise<number> | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isGone = isDeleted(item);
+  // While my own edit is being saved, a new version is most likely mine.
+  const isChangedElsewhere = typed !== null && !isSaving && (isGone || typed.version !== latestVersion);
 
   const saveWhileClosing = useEffectEvent(() => {
-    if (typed !== null && typed !== saved) changes.editWhileClosing(item.id, field, typed);
+    if (typed !== null && typed.text !== saved) changes.editWhileClosing(item.id, field, typed.text, typed.version);
   });
+  const stopTyping = useEffectEvent(() => stop(item, field));
   useEffect(() => {
     const onClose = () => saveWhileClosing();
     window.addEventListener("pagehide", onClose);
-    return () => window.removeEventListener("pagehide", onClose);
+    return () => {
+      window.removeEventListener("pagehide", onClose);
+      stopTyping();
+    };
   }, []);
+
+  function type(text: string) {
+    start(item, field);
+    setTyped((current) => ({ text, version: current?.version ?? latestVersion }));
+  }
 
   async function leave() {
     if (typed === null) return;
-    if (typed !== saved) {
-      const result = await changes.edit(item, field, typed);
+    const { text } = typed;
+    let version = typed.version;
+    if (text !== saved || isGone) {
+      const before = saving.current;
+      const edit = (async () => {
+        const based = (await before) ?? typed.version;
+        return changes.edit(item, field, text, based, true);
+      })();
+      const versionAfter = edit.then((after) => after.version);
+      saving.current = versionAfter;
+      setIsSaving(true);
+      const { result, version: latest } = await edit;
+      if (saving.current === versionAfter) {
+        saving.current = null;
+        setIsSaving(false);
+      }
       if (result === "failed") return;
+      if (result === "changed elsewhere") keepUnsaved(item, field, text);
       // After a No to a year in the future, the cursor goes back so I can correct it.
       if (result === "not made" && field === "year") setTimeout(() => input.current?.focus());
+      version = latest;
     }
     // Keep anything I've typed since.
-    setTyped((current) => (current === typed ? null : current));
+    const isFinished = input.current === null || input.current.value === text;
+    setTyped((current) => (current === null || current.text === text ? null : { ...current, version }));
+    if (isFinished) stop(item, field);
   }
 
   const common = {
     ref: input,
-    value: typed ?? saved,
-    onChange: (event: { target: { value: string } }) => setTyped(event.target.value),
+    value: typed?.text ?? saved,
+    onChange: (event: { target: { value: string } }) => type(event.target.value),
     onBlur: () => void leave(),
   };
   return (
-    <label className={wide ? "wide" : undefined}>
-      {label}
-      {multiline ? (
-        <textarea rows={4} {...common} />
-      ) : (
-        <input
-          autoComplete="off"
-          {...common}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
-          }}
-        />
+    <div className={wide ? "field wide" : "field"}>
+      <label>
+        {label}
+        {multiline ? (
+          <textarea rows={4} {...common} />
+        ) : (
+          <input
+            autoComplete="off"
+            {...common}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+            }}
+          />
+        )}
+      </label>
+      {isChangedElsewhere && (
+        <p role="alert" className="changed-elsewhere">
+          {isGone
+            ? `This item was deleted elsewhere. The text you're typing ${WONT_BE_SAVED}`
+            : `This ${FIELD_WORDS[field]} was just changed in another tab. The text you're typing here ${WONT_BE_SAVED}`}
+        </p>
       )}
-    </label>
+      {unsaved
+        .filter((other) => other.itemId === item.id && other.field === field)
+        .map((other) => (
+          <UnsavedBox key={other.key} unsaved={other} />
+        ))}
+    </div>
   );
 }
 
@@ -96,7 +153,10 @@ function ChoiceField({ item, field, label, changes, choices }: FieldProps & { ch
   return (
     <label>
       {label}
-      <select value={String(item[field])} onChange={(event) => void changes.edit(item, field, event.target.value)}>
+      <select
+        value={String(item[field])}
+        onChange={(event) => void changes.edit(item, field, event.target.value, fieldVersion(item, field))}
+      >
         {choices.map((choice) => (
           <option key={choice}>{choice}</option>
         ))}
