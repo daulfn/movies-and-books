@@ -79,6 +79,9 @@ async function start(port = 0) {
     tmdb: client,
     now: () => clock.now,
   });
+  // A test's list doesn't have to survive a power cut. Waiting for the disk at
+  // every save made one test slow down the ones that ran at the same time.
+  running.database.exec("PRAGMA synchronous = OFF");
 }
 
 export const app = {
