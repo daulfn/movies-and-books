@@ -177,6 +177,7 @@ function whyNotInGoogleDrive(error: unknown): string {
   if (error instanceof NotAvailable) return "Google Drive isn't available";
   if (error instanceof TooSlow) return "Google Drive isn't answering";
   if (codeOf(error) === "EPERM" || codeOf(error) === "EACCES") return "the app isn't allowed to use Google Drive";
+  if (isFull(error)) return "the disk is full";
   return "the copy couldn't be saved in Google Drive";
 }
 

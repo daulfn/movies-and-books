@@ -58,7 +58,7 @@ test("EDIT-3: Delete happens at once", async () => {
   await click("C", "Delete");
   await expectTitles(TO_WATCH_READ, ["A"]);
   expectNoQuestion();
-  await expectMessage("Deleted C");
+  await expectMessage("Deleted C ·Undo");
   await clickInMessage("Undo");
   await expectTitles(TO_WATCH_READ, ["A", "C"]);
 });

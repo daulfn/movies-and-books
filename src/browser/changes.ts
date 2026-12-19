@@ -192,7 +192,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
         const outcome = await api.delete(item.id, placeVersion(item));
         show(outcome.lists);
         if (outcome.result === "changed elsewhere") return changedElsewhere(`${item.id}`, item.title);
-        say(LATEST, [`Deleted ${item.title}`], {
+        say(LATEST, [`Deleted ${item.title} ·`], {
           seconds: 10, button: { label: "Undo", press: () => void undoOrRedo(false) },
         });
         return "saved";
