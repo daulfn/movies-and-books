@@ -107,7 +107,6 @@ button.quiet { border: 0; padding: 0 0.4rem; }
 .matches li { padding: 0; border: 0; border-radius: 6px; }
 .matches button { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.35rem; border-color: transparent; font-size: 1rem; text-align: left; }
 .matches img, .no-poster { flex: none; width: 46px; height: 69px; border-radius: 4px; background: var(--line); object-fit: cover; }
-.original-title { display: block; color: var(--muted); font-size: 0.85rem; }
 
 footer { max-width: 46rem; margin: 3rem auto 0; color: var(--muted); font-size: 0.85rem; }
 .about summary { width: fit-content; cursor: pointer; }

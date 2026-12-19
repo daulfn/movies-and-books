@@ -321,6 +321,15 @@ test("a typo at the start of the longest word", async () => {
   await expectMatches("Casablanca Express (1989)");
 });
 
+// Covers REQ-TITLE-3. Showing the original title isn't in v1 (section 5).
+test("a movie is also found by its original title, but that isn't shown", async () => {
+  tmdb.entries = [{ id: 490, title: "The Seventh Seal", originalTitle: "Det sjunde inseglet", year: 1957 }];
+  await openTab();
+  await addMovie("sjunde inseglet");
+  const matches = await expectMatches("The Seventh Seal (1957)");
+  expect(matches.getByRole("button", { name: "The Seventh Seal (1957)" }).textContent).toBe("The Seventh Seal (1957)");
+});
+
 // Covers REQ-TITLE-3
 test("the closest matches come first", async () => {
   tmdb.entries = [{ kind: "tv", id: 10, title: "WWE Heat", year: 1998 }, HEAT];

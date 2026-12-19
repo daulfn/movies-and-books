@@ -65,12 +65,7 @@ export function MatchesDialog({ question }: { question: MatchesQuestion }) {
                 ) : (
                   <span className="no-poster" />
                 )}
-                <span>
-                  {nameOf(found)}
-                  {found.originalTitle && found.originalTitle !== found.title && (
-                    <span className="original-title">{found.originalTitle}</span>
-                  )}
-                </span>
+                {nameOf(found)}
               </button>
             </li>
           ))}
