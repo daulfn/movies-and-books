@@ -31,3 +31,10 @@ SPEC.md is the source of truth for what this app does. Read it before any change
 ## Before saying a change is done
 
 - The type checker, linter and tests all pass (`CON-9`).
+
+## Working with Daniela
+
+- Daniela says what to change in plain words. Draft a spec example only when there's a real decision in it (not look and feel), show the exact text, and add it only after a yes.
+- Before building a slice, give a short, plain plan and wait for an OK.
+- Keep messages short and plain. Don't use requirement IDs without saying what they mean.
+- When a slice is done, say how to try it and open a pull request. Never merge it.
