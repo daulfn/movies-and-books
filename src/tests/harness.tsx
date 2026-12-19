@@ -133,19 +133,13 @@ export async function openTab({ behind = false } = {}): Promise<Tab> {
   };
   // Both tabs are in one document here, so each hears only its own key presses.
   const root = document.body.appendChild(document.createElement("div"));
-  let view: { unmount(): void } | undefined;
-  const open = () => {
-    const api = createApi({
-      baseUrl: running.url,
-      send: trackedFetch,
-      reopen() {
-        view?.unmount();
-        open();
-      },
-    });
-    view = render(<App api={api} page={root} checkEvery={behind ? null : undefined} />, { container: root });
+  let times = 0;
+  // Like reloading the page: a new screen, which has forgotten everything.
+  const freshApp = () => {
+    const api = createApi({ baseUrl: running.url, send: trackedFetch, reopen: () => view.rerender(freshApp()) });
+    return <App key={times++} api={api} page={root} checkEvery={behind ? null : undefined} />;
   };
-  open();
+  const view = render(freshApp(), { container: root });
   tab = {
     root,
     async catchUp() {

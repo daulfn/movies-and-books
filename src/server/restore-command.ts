@@ -1,6 +1,6 @@
-import { connect } from "node:net";
 import { createInterface } from "node:readline/promises";
 import { listBackups } from "./backups.ts";
+import { isListening } from "./install.ts";
 import { restore } from "./restore.ts";
 import { readSettings } from "./settings.ts";
 
@@ -8,7 +8,7 @@ import { readSettings } from "./settings.ts";
 
 const { databaseFile, backupPlaces, port } = readSettings();
 
-if (await isRunning(port)) {
+if (await isListening(port)) {
   fail("The app is running. Stop it first with: npm run stop-app\nThen run this again.");
 } else {
   const backups = listBackups(backupPlaces);
@@ -48,15 +48,4 @@ async function choose(backups: ReturnType<typeof listBackups>) {
 function fail(message: string) {
   console.error(`\n${message}`);
   process.exitCode = 1;
-}
-
-function isRunning(port: number): Promise<boolean> {
-  return new Promise((done) => {
-    const socket = connect(port, "127.0.0.1");
-    socket.once("connect", () => {
-      socket.destroy();
-      done(true);
-    });
-    socket.once("error", () => done(false));
-  });
 }

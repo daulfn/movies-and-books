@@ -5,6 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/main.ts",
+    "install-app": "node --disable-warning=ExperimentalWarning src/server/install-command.ts install",
+    "start-app": "node --disable-warning=ExperimentalWarning src/server/install-command.ts start",
+    "stop-app": "node --disable-warning=ExperimentalWarning src/server/install-command.ts stop",
+    "uninstall-app": "node --disable-warning=ExperimentalWarning src/server/install-command.ts uninstall",
+    "restore": "node --disable-warning=ExperimentalWarning src/server/restore-command.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
