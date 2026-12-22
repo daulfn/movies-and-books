@@ -1,9 +1,9 @@
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import {
-  add, answer, app, card, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
+  add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
   expectNoQuestion, expectQuestion, expectTitles, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, row, settled,
-  tmdb, TO_WATCH_READ, undoBar, user,
+  tmdb, titles, TO_WATCH_READ, undoBar, user,
 } from "./harness.tsx";
 import {
   BUDAPEST, CASINO, DARK, DUNE, type Entry, HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
@@ -471,6 +471,69 @@ describe("the box with matches", () => {
     await expectQuestion(/Who recommended this\?/);
     await answer("Skip");
     await expectCard("Heat", "pick a match");
+  });
+
+  // Covers REQ-ADD-2, REQ-TITLE-3
+  test.each([
+    ["No", "clicking outside it", ["Heat"]],
+    ["Yes", "Esc", ["Heat", "Heat"]],
+  ] as const)("closing it while adding still asks about duplicates, by title (%s, %s)", async (reply, how, left) => {
+    await givenMatched(HEAT);
+    await openTab();
+    await add({ Title: "Heat" });
+    await expectMatches("Heat (1995)");
+    const dialog = await expectQuestion(/Which one do you mean\?/);
+    if (how === "Esc") await user.keyboard("{Escape}");
+    else fireEvent.click(dialog.parentElement!);
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+    await answer(reply);
+    if (reply === "Yes") {
+      await expectQuestion(/Who recommended this\?/);
+      await answer("Skip");
+    }
+    await settled();
+    expectNoQuestion();
+    await expectTitles(TO_WATCH_READ, [...left]);
+    if (reply === "Yes") expect(card("Heat")).toContain("pick a match");
+    expect(undoBar("Undo").disabled).toBe(reply === "No");
+  });
+
+  // Covers REQ-ADD-2, REQ-TITLE-3
+  test("closing it while adding asks about a duplicate on Done too", async () => {
+    await givenMatched(HEAT, {}, DONE);
+    await openTab();
+    await add({ Title: "heat", "Recommended by": "Anna" });
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await expectQuestion(/“Heat” is already on Done\. Do you still want to add it\?/);
+    await answer("No");
+    await settled();
+    await expectTitles(TO_WATCH_READ, []);
+  });
+
+  // Covers REQ-ADD-3, REQ-TITLE-3, REQ-TITLE-7
+  test("closing it after changing a title or type, or from the label, asks nothing", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await givenChecked("Heat");
+    given({ title: "Heat", type: "Book", recommender: "Anna" });
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    await changeType("Heat", "Movie");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    await click("Heat", "pick a match");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    expect(titles(TO_WATCH_READ)).toEqual(["Heat", "Heat", "Heat", "Heat"]);
   });
 
   // Covers REQ-TITLE-6

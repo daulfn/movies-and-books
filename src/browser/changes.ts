@@ -111,9 +111,12 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
       return outcome;
     }
     const item = find(outcome.lists, id);
-    if (outcome.result !== "matches" || !item) return outcome;
+    if (outcome.result !== "matches") return outcome;
+    // Gone meanwhile, e.g. deleted in another tab: nothing to ask.
+    if (!item) return { lists: outcome.lists };
     const { matches, isGuess } = outcome;
     const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
+    // Closed without picking: while adding, the duplicate question still comes (REQ-TITLE-3).
     return picked === "closed" ? outcome : savePicked(item, picked, outcome.lists, partOf);
   }
 

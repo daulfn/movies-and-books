@@ -50,7 +50,10 @@ export class Checks {
     const answer = await this.#check(id, fresh);
     const lists = this.#myList.lists();
     if (answer === "too late") return { result: "too late", lists };
-    if (typeof answer === "object") return { result: "matches", ...answer, lists };
+    if (typeof answer === "object") {
+      const duplicateQuestion = this.#myList.duplicateQuestionAfterCheck(id, partOf, from, { onlyWhenAdding: true });
+      return { result: "matches", ...answer, duplicateQuestion, lists };
+    }
     const title = before?.title ?? "";
     // A movie marked "pick a match" isn't checked again by itself (REQ-TITLE-7).
     const isPicking = before?.tmdb.label === "pick a match";

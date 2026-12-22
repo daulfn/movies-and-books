@@ -250,11 +250,16 @@ export class MyList {
     });
   }
 
-  /** The duplicate question for adding or renaming a movie, once its title is checked without a match. */
-  duplicateQuestionAfterCheck(id: number, partOf: number | undefined, from: From): string | null {
+  /**
+   * The duplicate question for adding or renaming a movie, once its title is
+   * checked without a match. `onlyWhenAdding`: for closing the box of matches.
+   */
+  duplicateQuestionAfterCheck(
+    id: number, partOf: number | undefined, from: From, { onlyWhenAdding = false } = {},
+  ): string | null {
     const row = this.#row(id);
     const whole = this.#whatItsPartOf(partOf, id, from);
-    if (!row || !whole) return null;
+    if (!row || !whole || (onlyWhenAdding && whole.kind !== "add")) return null;
     const { before } = whole;
     const duplicates = before && isSame(row, before) ? [] : this.#duplicates(row, id);
     return duplicates.length > 0 ? duplicateQuestion(duplicates, whole.kind === "add" ? "add it" : "change it") : null;

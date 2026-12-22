@@ -153,7 +153,8 @@ export type Outcome =
 /** What the title check found. The label is already saved. */
 export type CheckOutcome =
   /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */
-  | { result: "matches"; matches: Found[]; isGuess: boolean; lists: Lists }
+  /** `duplicateQuestion`: while adding, asked if I close the box without picking (REQ-TITLE-3). */
+  | { result: "matches"; matches: Found[]; isGuess: boolean; duplicateQuestion: string | null; lists: Lists }
   | { result: "none" | "unreachable"; message: string; duplicateQuestion: string | null; lists: Lists }
   /** The item was deleted or its title changed meanwhile, so the answer doesn't matter any more. */
   | { result: "too late"; lists: Lists };
