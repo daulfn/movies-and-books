@@ -71,7 +71,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed. If TMDB finds nothing, the app searches again with parts of the title (at most 9 more searches), and offers only titles spelled almost the same as mine. A movie can also be found by its original title, but the matches show only the English one. Titles TMDB marks as adult are offered like any others.
 - `REQ-TITLE-2` **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
-- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
+- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches. I can close the box without choosing, with Esc or by clicking outside it. The movie then shows a "pick a match" button, which opens the box again. When I'm adding the movie, the app still asks about duplicates, comparing only titles.
 - `REQ-TITLE-4` The chosen movie's **official title, year and genre** are saved. For genre, all the genres TMDB gives are saved, e.g. “Crime, Drama, Thriller”.
 - `REQ-TITLE-5` If **nothing matches**, it is saved as I typed it, with no question about the title, and the app tells me. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
 - `REQ-TITLE-6` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**. If TMDB says there are too many searches, the app waits and tries again by itself, a little longer each time, for about 30 seconds before it counts as unreachable.
@@ -270,6 +270,13 @@ These become the tests. How to read them:
 - **When** I add “Past Lives “ (with a space at the end)
 - **Then** the app says “Past Lives” is already on To watch / read, and asks if I still want to add it
 - **And** when I answer Yes, it is added as “Past Lives”, without the space
+
+**ADD-17: Closing the matches box** *(slice 2)* · covers `REQ-ADD-2`, `REQ-TITLE-3`
+
+- **Given** "Heat" is on To watch / read
+- **When** I add "Heat" and close the box of matches without choosing
+- **Then** the app says "Heat" is already on To watch / read, and asks if I still want to add it
+- **And** when I answer No, nothing is added
 
 ### TITLE: title check (3.2)
 

@@ -1,4 +1,4 @@
-import { waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
   add, answer, answerRecommender, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
@@ -174,6 +174,21 @@ test("ADD-16: A space at the end doesn’t hide a duplicate", async () => {
   await answer("Yes");
   await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Past Lives", "Past Lives"]);
+});
+
+// Covers REQ-ADD-2, REQ-TITLE-3
+test("ADD-17: Closing the matches box", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await add({ Title: "Heat" });
+  const dialog = await expectQuestion(/Which one do you mean\?/);
+  fireEvent.click(dialog.parentElement!);
+  await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("No");
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, ["Heat"]);
+  expect(undoBar("Undo").disabled).toBe(true);
 });
 
 // Covers REQ-ADD-2

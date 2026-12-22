@@ -474,28 +474,21 @@ describe("the box with matches", () => {
   });
 
   // Covers REQ-ADD-2, REQ-TITLE-3
-  test.each([
-    ["No", "clicking outside it", ["Heat"]],
-    ["Yes", "Esc", ["Heat", "Heat"]],
-  ] as const)("closing it while adding still asks about duplicates, by title (%s, %s)", async (reply, how, left) => {
+  test("closing it with Esc while adding, then Yes to the duplicate, keeps the movie to pick a match later", async () => {
     await givenMatched(HEAT);
     await openTab();
     await add({ Title: "Heat" });
     await expectMatches("Heat (1995)");
-    const dialog = await expectQuestion(/Which one do you mean\?/);
-    if (how === "Esc") await user.keyboard("{Escape}");
-    else fireEvent.click(dialog.parentElement!);
+    await user.keyboard("{Escape}");
     await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
-    await answer(reply);
-    if (reply === "Yes") {
-      await expectQuestion(/Who recommended this\?/);
-      await answer("Skip");
-    }
+    await answer("Yes");
+    await expectQuestion(/Who recommended this\?/);
+    await answer("Skip");
     await settled();
     expectNoQuestion();
-    await expectTitles(TO_WATCH_READ, [...left]);
-    if (reply === "Yes") expect(card("Heat")).toContain("pick a match");
-    expect(undoBar("Undo").disabled).toBe(reply === "No");
+    await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+    expect(card("Heat")).toContain("pick a match");
+    expect(undoBar("Undo").disabled).toBe(false);
   });
 
   // Covers REQ-ADD-2, REQ-TITLE-3
