@@ -1,6 +1,6 @@
 // Small rules that both the browser screen and the background program need.
 
-import type { Place } from "./types.ts";
+import type { Item, Place, TmdbDetails, Type } from "./types.ts";
 
 /** CON-10: the most characters each field can have. */
 export const LIMITS = { title: 300, recommender: 100, genre: 100, link: 2_000, notes: 10_000 } as const;
@@ -47,4 +47,20 @@ export function isWholeNumber(text: string): boolean {
 
 export function isFutureYear(year: string, now: Date): boolean {
   return isWholeNumber(year) && Number(year) > now.getFullYear();
+}
+
+/** My countries, in the order they show (REQ-WATCH-1). */
+export const MY_COUNTRIES = ["GB", "ES", "BG"];
+
+/** What's known about an item that hasn't been looked up in TMDB. */
+export function nothingFromTmdb(type: Type): TmdbDetails {
+  return {
+    label: type === "Movie" ? "not checked yet" : null,
+    match: null, year: "", genre: "", checked: null, whereToWatch: [], couldntUpdate: false,
+  };
+}
+
+/** The year or genre to show: mine if I typed one, otherwise TMDB's. */
+export function shown(item: Item, field: "year" | "genre"): { text: string; from: "from TMDB" | "typed by me" } {
+  return item[field] ? { text: item[field], from: "typed by me" } : { text: item.tmdb[field], from: "from TMDB" };
 }

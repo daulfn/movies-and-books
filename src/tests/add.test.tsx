@@ -1,9 +1,10 @@
-import { within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
-  given, openTab, row, settled, TO_WATCH_READ,
+  add, answer, answerRecommender, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
+  given, givenChecked, givenMatched, openTab, pick, row, settled, tmdb, TO_WATCH_READ, undoBar,
 } from "./harness.tsx";
+import { HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
 
 // Covers REQ-ORDER-3, REQ-DONE-1
 test("ADD-1: New items go to the bottom", async () => {
@@ -62,6 +63,47 @@ test("ADD-6: Duplicate, then no", async () => {
   await settled();
   expectNoQuestion();
   await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+});
+
+// Covers REQ-ADD-2
+test.each([
+  ["No", ["Piranesi"]],
+  ["Yes", ["Piranesi", "piranesi"]],
+] as const)("a duplicate that isn't a movie (%s)", async (reply, left) => {
+  given({ title: "Piranesi", type: "Book" });
+  await openTab();
+  await add({ Title: "piranesi", Type: "Book", "Recommended by": "Ben" });
+  await expectQuestion(/“Piranesi” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer(reply);
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, [...left]);
+  expect(undoBar("Undo").disabled).toBe(reply === "No");
+});
+
+// Covers REQ-ADD-2, REQ-NUDGE-1
+test("a book with no recommender still gets the question who recommended it", async () => {
+  await openTab();
+  await add({ Title: "Piranesi", Type: "Book" });
+  await answerRecommender("Ben");
+  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
+  await waitFor(() => expect(card("Piranesi")).toContain("Ben"));
+});
+
+// Covers REQ-ADD-2, REQ-TITLE-15
+test("a year that differs from TMDB's is asked about before duplicates", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await add({ Title: "Heat", Year: "1996" });
+  await pick("Heat (1995)");
+  await expectQuestion(/TMDB has 1995\. Do you want to replace your 1996\?/);
+  await answer("Yes");
+  await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("Yes");
+  await expectQuestion(/Who recommended this\?/);
+  await answer("Skip");
+  await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+  expect(card("Heat")).toContain("1995 (from TMDB)");
 });
 
 // Covers REQ-ADD-2
@@ -134,7 +176,77 @@ test("ADD-16: A space at the end doesn’t hide a duplicate", async () => {
   await expectTitles(TO_WATCH_READ, ["Past Lives", "Past Lives"]);
 });
 
+// Covers REQ-ADD-2, REQ-TITLE-3
+test("ADD-17: Closing the matches box", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await add({ Title: "Heat" });
+  const dialog = await expectQuestion(/Which one do you mean\?/);
+  fireEvent.click(dialog.parentElement!);
+  await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("No");
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, ["Heat"]);
+  expect(undoBar("Undo").disabled).toBe(true);
+});
+
+// Covers REQ-ADD-2
+test("ADD-8: Same title, different year is not a duplicate", async () => {
+  await givenMatched(LITTLE_WOMEN_1994);
+  tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
+  await openTab();
+  await add({ Title: "Little Women", "Recommended by": "Anna" });
+  await pick("Little Women (2019)");
+  await waitFor(() => expect(card("Little Women")).toContain("2019 (from TMDB)"));
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, ["Little Women", "Little Women"]);
+});
+
+// Covers REQ-ADD-2
+test("ADD-10: The questions come in order", async () => {
+  tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
+  await openTab();
+  await add({ Title: "Little Women" });
+  await expectQuestion(/Which one do you mean\?/);
+  await pick("Little Women (2019)");
+  await expectQuestion(/Who recommended this\?/);
+  await answer("Skip");
+});
+
+// Covers REQ-ADD-2
+test("ADD-15: A movie with no TMDB year is compared by title", async () => {
+  tmdb.state = "unreachable";
+  await givenChecked("Heat");
+  await openTab();
+  await checked();
+  tmdb.state = "works";
+  tmdb.entries = [HEAT];
+  await add({ Title: "Heat" });
+  await pick("Heat (1995)");
+  await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+  await answer("No");
+  await settled();
+  expectNoQuestion();
+  await expectTitles(TO_WATCH_READ, ["Heat"]);
+  expect(card("Heat")).not.toContain("1995");
+  expect(undoBar("Undo").disabled).toBe(true);
+});
+
 // --- Requirements without an example of their own ---
+
+// Covers REQ-ADD-2
+test("a duplicate question I didn't answer counts as Yes for a matched movie too", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await add({ Title: "Heat", "Recommended by": "Anna" });
+  await pick("Heat (1995)");
+  await expectQuestion(/already on To watch \/ read/);
+  await closeTab();
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+});
 
 // Covers REQ-ADD-2
 test("a duplicate question I didn't answer counts as Yes", async () => {

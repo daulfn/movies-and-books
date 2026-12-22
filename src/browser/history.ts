@@ -35,6 +35,11 @@ export function createHistory() {
       set({ undoable: all.slice(-MOST_CHANGES), redoable: [], isCut: state.isCut || all.length > MOST_CHANGES });
     },
 
+    /** The change was never really made, so there's nothing to undo. */
+    forget(change: number) {
+      set({ ...state, undoable: state.undoable.filter((other) => other !== change) });
+    },
+
     /** `undone` was undone (or redone) by the change numbered `by`. */
     undone(undone: number, by: number, isRedo: boolean) {
       const undoable = state.undoable.filter((change) => change !== undone);

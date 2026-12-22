@@ -11,14 +11,55 @@ export type WouldRecommend = "" | "Yes" | "No";
  * A number for each field, and for the item's place (which list it's on, and where).
  * It goes up with each change. A change based on an older number is refused (REQ-EDIT-6).
  */
-export type Versions = Partial<Record<EditableField | "place", number>>;
+export type Versions = Partial<Record<EditableField | "place" | "tmdb", number>>;
+
+/** Why a movie's title isn't verified. */
+export type Label = "not checked yet" | "pick a match" | "can't find in TMDB" | "not verified, TMDB unreachable";
+
+export interface MatchId {
+  kind: "movie" | "tv";
+  id: number;
+}
+
+/** A movie or TV show that TMDB found. */
+export interface Found extends MatchId {
+  title: string;
+  originalTitle: string;
+  year: string;
+  poster: string | null;
+  popularity: number;
+}
+
+export interface WhereToWatch {
+  /** Its code, e.g. "GB". */
+  country: string;
+  services: string[];
+  /** Date and time, in ISO format. */
+  checked: string;
+}
+
+/** What the app knows about a movie from TMDB. For other types, it's all empty. */
+export interface TmdbDetails {
+  /** Null when I've picked a match, and for other types. */
+  label: Label | null;
+  /** The match I picked. With a label, it's the one for the old title (REQ-TITLE-13). */
+  match: MatchId | null;
+  year: string;
+  genre: string;
+  /** When year and genre were last looked up. */
+  checked: string | null;
+  whereToWatch: WhereToWatch[];
+  /** The details are more than 6 months old, and TMDB couldn't be reached to update them. */
+  couldntUpdate: boolean;
+}
 
 export interface Item {
   id: number;
   title: string;
   type: Type;
-  /** Saved as typed, so it isn't always a number. */
+  /** Only what I typed, so it isn't always a number. TMDB's year is in `tmdb`. */
   year: string;
+  /** Only what I typed. */
   genre: string;
   recommender: string;
   link: string;
@@ -28,6 +69,7 @@ export interface Item {
   wouldRecommend: WouldRecommend;
   /** Date and time, in ISO format. */
   dateAdded: string;
+  tmdb: TmdbDetails;
   versions: Versions;
 }
 
@@ -70,6 +112,10 @@ export interface Updates {
   lists: Lists | null;
   /** Why today's backup isn't in Google Drive, or null when there's nothing to warn about. */
   backupWarning: string | null;
+  /** What's wrong with the TMDB key, or null. */
+  tmdbWarning: string | null;
+  /** The title being checked while TMDB says there are too many searches, or null. */
+  stillChecking: string | null;
 }
 
 /** The questions a change can need a Yes for, before it's made. */
@@ -91,12 +137,33 @@ export type Outcome =
        * closing the tab counts as Yes. Answering No deletes it again.
        */
       duplicateQuestion: string | null;
+      /** The title has to be checked in TMDB now. */
+      checkTitle: boolean;
+      /** Only when adding: TMDB's year isn't the one I typed. Mine stays unless I say Yes. */
+      yearQuestion: string | null;
       lists: Lists;
     }
+  /** Nothing saved yet: TMDB's year isn't the one I typed. Either answer is fine. */
+  | { result: "year question"; question: string; lists: Lists }
   | { result: "question"; about: ConfirmableQuestion; question: string; lists: Lists }
   | { result: "refused"; messages: string[]; lists: Lists }
   /** Not made: this item was changed elsewhere, so the change was based on something out of date. */
   | { result: "changed elsewhere"; itemId: number; lists: Lists };
+
+/** What the title check found. The label is already saved. */
+export type CheckOutcome =
+  /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */
+  /** `duplicateQuestion`: while adding, asked if I close the box without picking (REQ-TITLE-3). */
+  | { result: "matches"; matches: Found[]; isGuess: boolean; duplicateQuestion: string | null; lists: Lists }
+  | { result: "none" | "unreachable"; message: string; duplicateQuestion: string | null; lists: Lists }
+  /** The item was deleted or its title changed meanwhile, so the answer doesn't matter any more. */
+  | { result: "too late"; lists: Lists };
+
+/** What happened when a matched movie was looked up again. `message`: why it couldn't be. */
+export interface LookUpOutcome {
+  message: string | null;
+  lists: Lists;
+}
 
 /** What happened when I clicked Undo or Redo. */
 export type UndoOutcome =

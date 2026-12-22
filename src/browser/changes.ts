@@ -3,13 +3,16 @@ import type {
 } from "../shared/types.ts";
 import { FUTURE_YEAR_QUESTION, withMoved } from "../shared/rules.ts";
 import { type Api, NotSaved } from "./api.ts";
+import type { MatchesQuestion, Picked } from "./MatchesDialog.tsx";
 import type { MessageOptions } from "./messages.ts";
-import type { Question } from "./QuestionDialog.tsx";
+import type { AnswerTo, Question, SimpleQuestion } from "./QuestionDialog.tsx";
+
+/** Shows a question and waits for the answer. */
+export type Ask = <Q extends Question>(question: Omit<Q, "answer">) => Promise<AnswerTo<Q>>;
 
 interface Screen {
   api: Api;
-  /** Shows a question and waits for the answer. */
-  ask(question: Pick<Question, "kind" | "text" | "title">): Promise<string | null>;
+  ask: Ask;
   say(about: string, texts: string[], options?: MessageOptions): void;
   show(lists: Lists): void;
   /** Changes what's on screen before it's saved. */
@@ -23,18 +26,25 @@ export type Changes = ReturnType<typeof createChanges>;
 
 /** What the message about my latest change, or its undo, is about. My next change replaces it. */
 const LATEST = "latest change";
+/** What the message about the latest title check is about. The next one replaces it. */
+const TITLE_CHECK = "title check";
 const NOTHING_MORE = "Nothing more to undo: only your last 100 changes are kept.";
 
 export const placeVersion = (item: Item) => item.versions.place ?? 0;
-export const fieldVersion = (item: Item, field: EditableField) => item.versions[field] ?? 0;
+export const fieldVersion = (item: Item, field: EditableField | "tmdb") => item.versions[field] ?? 0;
 
 /** Every change I can make in the browser, with the questions and messages that go with it. */
 export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
-  const askYesNo = async (text: string) => (await ask({ kind: "yes or no", text })) === "Yes";
+  const askYesNo = async (text: string) => (await ask<SimpleQuestion>({ kind: "yes or no", text })) === "Yes";
 
   async function change(about: string, make: () => Promise<Result>): Promise<Result> {
     say(about, []);
     say(LATEST, []);
+    return attempt(about, make);
+  }
+
+  /** If it can't be saved, says why. */
+  async function attempt(about: string, make: () => Promise<Result>): Promise<Result> {
     try {
       return await make();
     } catch (error) {
@@ -48,8 +58,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
   async function send(
     request: (confirmed: ConfirmableQuestion[]) => Promise<Outcome>,
     confirmed: ConfirmableQuestion[] = [],
-  ): Promise<Exclude<Outcome, { result: "question" }> | null> {
+  ): Promise<Exclude<Outcome, { result: "question" | "year question" }> | null> {
     const outcome = await request(confirmed);
+    if (outcome.result === "year question") throw new Error("Only picking a match asks this.");
     if (outcome.result !== "question") return outcome;
     if (!(await askYesNo(outcome.question))) return null;
     return send(request, [...confirmed, outcome.about]);
@@ -61,13 +72,123 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
   }
 
   async function askWhoRecommended(id: number, title: string, partOf: number, lists: Lists) {
-    const recommender = await ask({ kind: "recommender", text: "Who recommended this?", title });
+    const recommender = await ask<SimpleQuestion>({ kind: "recommender", text: "Who recommended this?", title });
     if (recommender === null) return;
     const item = find(lists, id);
-    const outcome = await api.answerWhoRecommended(id, recommender, item ? fieldVersion(item, "recommender") : 0, partOf);
+    const version = item ? fieldVersion(item, "recommender") : 0;
+    const outcome = await api.answerAsPartOf(id, "recommender", recommender, version, partOf);
     show(outcome.lists);
     if (outcome.result === "changed elsewhere") changedElsewhere(`${id}`, title);
-    else if (outcome.result !== "question") say(`${id} recommender`, outcome.messages);
+    else if (outcome.result === "saved") say(`${id} recommender`, outcome.messages);
+  }
+
+  /** After a No to the duplicate question: the item was never added. */
+  async function dontAdd(id: number, lists: Lists, changeNumber: number | null) {
+    const added = find(lists, id);
+    if (added) show((await api.dontAdd(id, placeVersion(added), changeNumber)).lists);
+    say("add", []);
+    say(TITLE_CHECK, []);
+  }
+
+  // --- The title check (REQ-TITLE) ---
+
+  /** What's still to ask after a title check, and the latest lists. */
+  interface Checked {
+    lists: Lists;
+    duplicateQuestion?: string | null;
+    /** I said No to the duplicate question, so the match wasn't saved. */
+    isRefused?: boolean;
+    yearQuestion?: string | null;
+  }
+
+  /** Checks a movie's title, and lets me pick a match. `partOf`: the change that needs this check. */
+  async function checkTitle(id: number, isFresh: boolean, partOf?: number): Promise<Checked> {
+    say(TITLE_CHECK, []);
+    const outcome = await api.check(id, isFresh, partOf);
+    show(outcome.lists);
+    if (outcome.result === "none" || outcome.result === "unreachable") {
+      say(TITLE_CHECK, [outcome.message]);
+      return outcome;
+    }
+    const item = find(outcome.lists, id);
+    if (outcome.result !== "matches") return outcome;
+    // Gone meanwhile, e.g. deleted in another tab: nothing to ask.
+    if (!item) return { lists: outcome.lists };
+    const { matches, isGuess } = outcome;
+    const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
+    // Closed without picking: while adding, the duplicate question still comes (REQ-TITLE-3).
+    return picked === "closed" ? outcome : savePicked(item, picked, outcome.lists, partOf);
+  }
+
+  async function savePicked(item: Item, picked: Picked, lists: Lists, partOf?: number): Promise<Checked> {
+    const confirmed: ConfirmableQuestion[] = [];
+    let replaceYear: boolean | undefined;
+    for (;;) {
+      const answers = { confirmed, replaceYear };
+      const outcome = await api.pick(item.id, picked, fieldVersion(item, "tmdb"), answers, partOf);
+      if (outcome.result === "year question") {
+        replaceYear = await askYesNo(outcome.question);
+      } else if (outcome.result === "question") {
+        if (!(await askAboutChange(outcome.question, partOf))) return { lists, isRefused: true };
+        confirmed.push(outcome.about);
+      } else {
+        show(outcome.lists);
+        if (outcome.result === "changed elsewhere") changedElsewhere(TITLE_CHECK, item.title);
+        if (outcome.result === "refused") say(TITLE_CHECK, outcome.messages);
+        return outcome;
+      }
+    }
+  }
+
+  /**
+   * Asks about a change that's already saved, because its title had to be
+   * checked first. If I close the tab instead of answering, it's taken back (REQ-EDIT-3).
+   */
+  async function askAboutChange(question: string, changeNumber?: number): Promise<boolean> {
+    const onClose = () => {
+      if (changeNumber !== undefined) api.takeBackWhileClosing(changeNumber);
+    };
+    window.addEventListener("pagehide", onClose);
+    try {
+      return await askYesNo(question);
+    } finally {
+      window.removeEventListener("pagehide", onClose);
+    }
+  }
+
+  /** The questions come in this order: the match, its year, a duplicate, who recommended it (REQ-ADD-2). */
+  async function finishAdding(id: number, title: string, changeNumber: number, askRecommender: boolean) {
+    const checked = await checkTitle(id, false, changeNumber);
+    const { yearQuestion, duplicateQuestion } = checked;
+    let { lists } = checked;
+    if (yearQuestion && (await askYesNo(yearQuestion))) {
+      const outcome = await api.answerAsPartOf(id, "year", "", fieldVersion(find(lists, id)!, "year"), changeNumber);
+      ({ lists } = outcome);
+      show(lists);
+    }
+    if (duplicateQuestion && !(await askYesNo(duplicateQuestion))) return dontAdd(id, lists, changeNumber);
+    const item = find(lists, id);
+    if (askRecommender && item && !item.recommender) {
+      await askWhoRecommended(id, item.title || title, changeNumber, lists);
+    }
+  }
+
+  async function finishEditing(id: number, changeNumber: number) {
+    const { isRefused, duplicateQuestion } = await checkTitle(id, false, changeNumber);
+    if (isRefused || (duplicateQuestion && !(await askAboutChange(duplicateQuestion, changeNumber)))) {
+      const outcome = await api.takeBack(changeNumber);
+      show(outcome.lists);
+      say(TITLE_CHECK, outcome.result === "blocked" ? [outcome.message] : []);
+    }
+  }
+
+  /** The change itself is saved. What comes after it doesn't hold up anything else I do. */
+  function inBackground(finish: () => Promise<void>, onFinished?: () => void) {
+    void attempt(TITLE_CHECK, async () => {
+      await finish();
+      onFinished?.();
+      return "saved";
+    });
   }
 
   async function undoOrRedo(isRedo: boolean, only?: number): Promise<void> {
@@ -97,8 +218,11 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
     undo: () => undoOrRedo(false),
     redo: () => undoOrRedo(true),
 
-    /** `onAdded` runs once the item is on my list for good, before "Who recommended this?". */
-    add: (item: NewItem, confirmed: ConfirmableQuestion[], onAdded: () => void) =>
+    /**
+     * `onAdded` runs once the item is on my list, before any questions about a
+     * movie, and before "Who recommended this?". `onAnswered` runs after those.
+     */
+    add: (item: NewItem, confirmed: ConfirmableQuestion[], onAdded: () => void, onAnswered: () => void) =>
       change("add", async () => {
         const outcome = await send((answers) => api.add(item, answers), confirmed);
         if (!outcome || outcome.result === "changed elsewhere") return "not made";
@@ -106,16 +230,17 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
         if (outcome.result === "refused") return "not made";
         if (outcome.duplicateQuestion) {
           if (!(await askYesNo(outcome.duplicateQuestion))) {
-            const added = find(outcome.lists, outcome.itemId)!;
-            show((await api.dontAdd(outcome.itemId, placeVersion(added))).lists);
-            say("add", []);
+            await dontAdd(outcome.itemId, outcome.lists, null);
             return "not made";
           }
           api.keep(outcome.change);
         }
         show(outcome.lists);
         onAdded();
-        if (outcome.askWhoRecommended) {
+        if (outcome.checkTitle) {
+          const { itemId, change: changeNumber, askWhoRecommended: askRecommender } = outcome;
+          inBackground(() => finishAdding(itemId, item.title.trim(), changeNumber!, askRecommender), onAnswered);
+        } else if (outcome.askWhoRecommended) {
           await askWhoRecommended(outcome.itemId, item.title.trim(), outcome.change!, outcome.lists);
         }
         return "saved";
@@ -138,10 +263,28 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
         say(about, outcome.messages);
         if (outcome.result !== "saved") return "not made";
         latest = fieldVersion(find(outcome.lists, item.id)!, field);
+        if (outcome.checkTitle) inBackground(() => finishEditing(item.id, outcome.change!));
         return "saved";
       });
       return { result, version: latest };
     },
+
+    /** From the label "pick a match": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
+    pickMatch: (item: Item) =>
+      change(TITLE_CHECK, async () => {
+        const { duplicateQuestion } = await checkTitle(item.id, true);
+        if (duplicateQuestion) throw new Error("Only adding or changing a title asks this.");
+        return "saved";
+      }),
+
+    lookUp: (item: Item, country?: string) =>
+      change(`${item.id} where to watch`, async () => {
+        const outcome = await api.lookUp(item.id, country);
+        show(outcome.lists);
+        if (outcome.message === null) return "saved";
+        say(`${item.id} where to watch`, [outcome.message]);
+        return "failed";
+      }),
 
     editWhileClosing: api.editWhileClosing,
 

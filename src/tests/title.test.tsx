@@ -1,0 +1,865 @@
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
+import {
+  add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
+  expectNoQuestion, expectQuestion, expectTitles, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, row, settled,
+  tmdb, titles, TO_WATCH_READ, undoBar, user,
+} from "./harness.tsx";
+import {
+  BUDAPEST, CASINO, DARK, DUNE, type Entry, HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
+} from "./pretend-tmdb.ts";
+
+const NOT_IN_TMDB = (title: string) =>
+  `Just so you know, “${title}” isn't in TMDB. I saved it anyway. If you change the title, I'll check it again.`;
+const MAY_BE_OLD = "These details may be for the old title. Pick a match to update them.";
+
+const addMovie = (title: string, fields: Record<string, string> = {}) =>
+  add({ Title: title, "Recommended by": "Anna", ...fields });
+
+async function expectCard(title: string, ...texts: string[]) {
+  await waitFor(() => {
+    for (const text of texts) expect(card(title)).toContain(text);
+  });
+}
+
+const changeType = async (title: string, type: string) => {
+  await click(title, "Edit");
+  await user.selectOptions(within(row(title)).getByLabelText("Type"), type);
+};
+
+// Covers REQ-TITLE-1, REQ-TITLE-3, REQ-TITLE-4
+test("TITLE-1: Near-miss title", async () => {
+  tmdb.entries = [BUDAPEST];
+  await openTab();
+  await addMovie("Grand Budapest Hotel");
+  await expectMatches("The Grand Budapest Hotel (2014)");
+  await pick("The Grand Budapest Hotel (2014)");
+  await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
+  await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)", "Comedy (from TMDB)");
+});
+
+// Covers REQ-TITLE-3, REQ-TITLE-4
+test("TITLE-2: Same title, different years", async () => {
+  tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
+  await openTab();
+  await addMovie("Little Women");
+  const matches = await expectMatches("Little Women (2019)", "Little Women (1994)");
+  const posters = [...matches.getByRole("button", { name: "Little Women (2019)" }).querySelectorAll("img")];
+  expect(posters.map((poster) => poster.src)).toEqual(["https://image.tmdb.org/t/p/w92/331482.jpg"]);
+  await pick("Little Women (1994)");
+  await expectCard("Little Women", "1994 (from TMDB)");
+});
+
+// Covers REQ-TITLE-5
+test("TITLE-3: No match", async () => {
+  tmdb.entries = [HEAT];
+  await openTab();
+  await addMovie("Zorblax and the Quiet Teapot");
+  await expectCard("Zorblax and the Quiet Teapot", "can't find in TMDB");
+  await expectMessage(NOT_IN_TMDB("Zorblax and the Quiet Teapot"));
+  expectNoQuestion();
+});
+
+// Covers REQ-TITLE-6, REQ-TITLE-10
+test("TITLE-4: TMDB unreachable", async () => {
+  tmdb.state = "unreachable";
+  await openTab();
+  await addMovie("Heat");
+  await expectMessage(
+    "Couldn't check “Heat”: TMDB can't be reached. I saved it anyway, and I'll check it again the next time you use your list.",
+  );
+  await expectCard("Heat", "not verified, TMDB unreachable");
+  expectNoQuestion();
+});
+
+// Covers REQ-TITLE-11, REQ-TITLE-14
+test("TITLE-5: No match, year and genre typed by me", async () => {
+  await openTab();
+  await addMovie("Anna's film", { Year: "2021", Genre: "Drama" });
+  await expectCard("Anna's film", "can't find in TMDB", "2021 (typed by me)", "Drama (typed by me)", "Where to watch: unknown");
+});
+
+// Covers REQ-TITLE-12
+test("TITLE-6: Changing the title runs the check again", async () => {
+  await givenChecked("Grand Budapest");
+  tmdb.entries = [BUDAPEST];
+  await openTab();
+  expect(card("Grand Budapest")).toContain("can't find in TMDB");
+  await edit("Grand Budapest", "Title", "Grand Budapest Hotel");
+  await expectMatches("The Grand Budapest Hotel (2014)");
+  await pick("The Grand Budapest Hotel (2014)");
+  await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
+  await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+  expect(within(row("The Grand Budapest Hotel")).queryByText(/can't find|pick a match|not checked/)).toBeNull();
+});
+
+// Covers REQ-TITLE-15
+test.each([
+  ["Yes", "2014 (from TMDB)"],
+  ["No", "2015 (typed by me)"],
+] as const)("TITLE-7: My year differs from TMDB's (%s)", async (reply, shown) => {
+  tmdb.entries = [BUDAPEST];
+  await givenChecked("Grand Budapest Hotel", { year: "2015" });
+  await openTab();
+  await click("Grand Budapest Hotel", "pick a match");
+  await pick("The Grand Budapest Hotel (2014)");
+  await expectQuestion(/TMDB has 2014\. Do you want to replace your 2015\?/);
+  await answer(reply);
+  await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
+  await expectCard("The Grand Budapest Hotel", shown);
+});
+
+// Covers REQ-TITLE-15
+test("TITLE-8: My genre differs from TMDB's", async () => {
+  tmdb.entries = [BUDAPEST];
+  await givenChecked("Grand Budapest Hotel", { genre: "Adventure" });
+  await openTab();
+  await click("Grand Budapest Hotel", "pick a match");
+  await pick("The Grand Budapest Hotel (2014)");
+  await expectCard("The Grand Budapest Hotel", "Adventure (typed by me)", "TMDB calls this Comedy");
+  await click("The Grand Budapest Hotel", "Use TMDB's genre");
+  await expectCard("The Grand Budapest Hotel", "Comedy (from TMDB)");
+  expect(card("The Grand Budapest Hotel")).not.toMatch(/Adventure|TMDB calls this/);
+});
+
+// Covers REQ-TITLE-16
+test("TITLE-9: Books aren't checked", async () => {
+  tmdb.entries = [{ id: 1, title: "Piranesi", year: 2027 }];
+  await openTab();
+  await addMovie("Piranesi", { Type: "Book" });
+  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
+  await checked();
+  expectNoQuestion();
+  expect(tmdb.asked).toEqual([]);
+  expect(card("Piranesi")).not.toMatch(/TMDB|checked|match|Where to watch/);
+});
+
+// Covers REQ-TITLE-7
+test("TITLE-10: Unreachable movie is checked again automatically", async () => {
+  tmdb.state = "unreachable";
+  await givenChecked("Heat");
+  tmdb.entries = [HEAT];
+  tmdb.state = "works";
+  await openTab();
+  expect(card("Heat")).toContain("not verified, TMDB unreachable");
+  await checked();
+  expect(tmdb.asked).toEqual(["Heat"]);
+  within(row("Heat")).getByRole("button", { name: "pick a match" });
+  expect(card("Heat")).not.toMatch(/1995|Crime|unreachable/);
+  expectNoQuestion();
+});
+
+// Covers REQ-TITLE-5
+test("TITLE-11: No match is not checked again automatically", async () => {
+  await givenChecked("Hete");
+  tmdb.entries = [HEAT, { id: 5, title: "Hete" }];
+  await openTab();
+  await checked();
+  expect(tmdb.asked).toEqual([]);
+  expect(card("Hete")).toContain("can't find in TMDB");
+});
+
+// Covers REQ-TITLE-2
+test("TITLE-12: A TV show is found too", async () => {
+  tmdb.entries = [{ id: 2, title: "The Dark Knight", year: 2008 }, DARK];
+  await openTab();
+  await addMovie("Dark");
+  await expectMatches("The Dark Knight (2008)", "Dark (2017, TV show)");
+  await pick("Dark (2017, TV show)");
+  await expectCard("Dark", "2017 (from TMDB)");
+});
+
+// Covers REQ-TITLE-3
+test("TITLE-13: None of the matches is right", async () => {
+  tmdb.entries = [HEAT];
+  await openTab();
+  await addMovie("Heat");
+  await pick("None of these");
+  await expectCard("Heat", "can't find in TMDB");
+  expect(card("Heat")).not.toContain("1995");
+});
+
+// Covers REQ-TITLE-9
+test("TITLE-14: Movies from slice 1 are checked", async () => {
+  tmdb.entries = [HEAT];
+  given({ title: "Heat" });
+  given({ title: "Zorblax" });
+  await openTab();
+  await checked();
+  expect(card("Heat")).toContain("pick a match");
+  expect(card("Zorblax")).toContain("can't find in TMDB");
+  expectNoQuestion();
+});
+
+// Covers REQ-TITLE-13
+test("TITLE-15: Renamed to a title with no match", async () => {
+  await givenMatched(HEAT);
+  tmdb.entries = [];
+  await openTab();
+  await edit("Heat", "Title", "Heet");
+  await expectCard("Heet", "can't find in TMDB", "Where to watch: unknown");
+  expect(card("Heet")).not.toMatch(/1995|Crime|Netflix/);
+  // "(Undo brings the old details back.)"
+  await clickUndoBar("Undo");
+  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)", "Netflix");
+  expect(card("Heat")).not.toContain("can't find in TMDB");
+});
+
+// Covers REQ-TITLE-13
+test("TITLE-16: Type changed from Movie to Book", async () => {
+  await givenMatched(DUNE, { notes: "Anna's favourite" });
+  await openTab();
+  expect(card("Dune")).toContain("Apple TV");
+  await changeType("Dune", "Book");
+  await waitFor(() => expect(card("Dune")).not.toMatch(/2021|Science Fiction|Where to watch|Apple TV/));
+  expect(card("Dune")).not.toMatch(/not checked yet|pick a match|TMDB/);
+  expect(card("Dune")).toContain("Anna's favourite");
+});
+
+// Covers REQ-TITLE-13
+test("TITLE-17: Type changed to Movie", async () => {
+  tmdb.entries = [DUNE];
+  given({ title: "Dune", type: "Book", recommender: "Anna" });
+  await openTab();
+  await changeType("Dune", "Movie");
+  await expectMatches("Dune (2021)");
+  expect(tmdb.asked).toEqual(["Dune"]);
+  expect(card("Dune")).toContain("pick a match");
+});
+
+// Covers REQ-TITLE-7
+test("TITLE-18: The label shows the matches", async () => {
+  tmdb.entries = [HEAT, { id: 3, title: "Heat", year: 1986 }];
+  await givenChecked("Heat");
+  await openTab();
+  await click("Heat", "pick a match");
+  await expectMatches("Heat (1995)", "Heat (1986)");
+  await pick("Heat (1995)");
+  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)");
+  expect(card("Heat")).not.toContain("pick a match");
+});
+
+// Covers REQ-TITLE-8
+test("TITLE-19: A picked match isn't checked again", async () => {
+  await givenMatched(HEAT);
+  tmdb.entries = [{ ...HEAT, year: 1996 }];
+  await openTab();
+  await checked();
+  expect(tmdb.asked).toEqual([]);
+  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)");
+});
+
+// Covers REQ-TITLE-7
+test("TITLE-20: “Pick a match” isn’t checked automatically", async () => {
+  tmdb.entries = [HEAT];
+  await givenChecked("Heat");
+  tmdb.entries = [{ id: 4, title: "Heat", year: 2026 }];
+  await openTab();
+  await checked();
+  expect(tmdb.asked).toEqual([]);
+  expect(card("Heat")).toContain("pick a match");
+  await click("Heat", "pick a match");
+  await expectMatches("Heat (2026)");
+  expect(tmdb.asked).toEqual(["Heat"]);
+});
+
+// Covers REQ-TITLE-4
+test("TITLE-21: All of TMDB’s genres are saved", async () => {
+  tmdb.entries = [HEAT];
+  await openTab();
+  await addMovie("Heat");
+  await pick("Heat (1995)");
+  await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+});
+
+// Covers REQ-TITLE-13
+test("TITLE-22: Renamed, matches not picked yet", async () => {
+  await givenMatched(HEAT);
+  tmdb.entries.push(CASINO);
+  await openTab();
+  await edit("Heat", "Title", "Casino");
+  await expectMatches("Casino (1995)");
+  await pressEscape();
+  await expectCard("Casino", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)", "pick a match", MAY_BE_OLD);
+  await click("Casino", "pick a match");
+  await pick("Casino (1995)");
+  await expectCard("Casino", "1995 (from TMDB)", "Drama, Crime (from TMDB)");
+  expect(card("Casino")).not.toContain(MAY_BE_OLD);
+  expect(card("Casino")).not.toContain("pick a match");
+});
+
+async function pressEscape() {
+  expectQuestion("");
+  await user.keyboard("{Escape}");
+  await waitFor(expectNoQuestion);
+}
+
+// Covers REQ-TITLE-1
+test.each<[string, string, Entry]>([
+  ["TITLE-23: A misspelled title", "Litle Women", LITTLE_WOMEN_2019],
+  ["TITLE-26: A typo in a one-word title", "Oppenhiemer", { id: 872585, title: "Oppenheimer", year: 2023 }],
+  ["TITLE-27: A wrong small word", "Anatomy of the Fall", { id: 915935, title: "Anatomy of a Fall", year: 2023 }],
+])("%s", async (_name, typed, entry) => {
+  // "Heat" and "Little Big Women" would be offered if the second try weren't careful.
+  tmdb.entries = [entry, HEAT, { id: 6, title: "Little Big Women", year: 2020 }, { id: 7, title: "Fall", year: 2022 }];
+  await openTab();
+  await addMovie(typed);
+  const name = `${entry.title} (${entry.year})`;
+  const matches = await expectMatches(name);
+  expect(matches.getAllByRole("button")).toHaveLength(2);
+  matches.getByText(`You typed “${typed}”. Did you mean:`);
+  expect(tmdb.asked.length).toBeLessThanOrEqual(10);
+  await pick(name);
+  await expectTitles(TO_WATCH_READ, [entry.title]);
+});
+
+// Covers REQ-TITLE-1
+test("a typo at the start of the longest word", async () => {
+  tmdb.entries = [{ id: 9, title: "Casablanca Express", year: 1989 }, HEAT];
+  await openTab();
+  await addMovie("Csaablanca Express");
+  await expectMatches("Casablanca Express (1989)");
+});
+
+// Covers REQ-TITLE-3. Showing the original title isn't in v1 (section 5).
+test("a movie is also found by its original title, but that isn't shown", async () => {
+  tmdb.entries = [{ id: 490, title: "The Seventh Seal", originalTitle: "Det sjunde inseglet", year: 1957 }];
+  await openTab();
+  await addMovie("sjunde inseglet");
+  const matches = await expectMatches("The Seventh Seal (1957)");
+  expect(matches.getByRole("button", { name: "The Seventh Seal (1957)" }).textContent).toBe("The Seventh Seal (1957)");
+});
+
+// Covers REQ-TITLE-3
+test("the closest matches come first", async () => {
+  tmdb.entries = [{ kind: "tv", id: 10, title: "WWE Heat", year: 1998 }, HEAT];
+  await openTab();
+  await addMovie("heat");
+  const matches = await expectMatches("Heat (1995)");
+  const names = matches.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+  expect(names).toEqual(["Heat (1995)", "WWE Heat (1998, TV show)", null]);
+});
+
+// Covers REQ-TITLE-3
+test("at most 20 matches show", async () => {
+  tmdb.entries = Array.from({ length: 25 }, (_, index) => ({ id: index + 1, title: "Heat", year: 1990 + index }));
+  await openTab();
+  await addMovie("Heat");
+  const { getAllByRole } = await expectMatches("Heat (1990)", "Heat (2009)", "None of these");
+  expect(getAllByRole("button")).toHaveLength(21);
+});
+
+// Covers REQ-TITLE-1, REQ-TITLE-3
+test("at most 20 matches show when the app guesses, too", async () => {
+  // Leaving out "Blue" finds some of these, and leaving out "Sea" finds the others.
+  tmdb.entries = ["Quiet Blus Sea", "Quiet Blue See"].flatMap((title, group) =>
+    Array.from({ length: 15 }, (_, index) => ({ id: group * 100 + index + 1, title, year: 1990 + index })));
+  await openTab();
+  await addMovie("Quiet Blue Sea");
+  await expectQuestion(/Did you mean:/);
+  const { getAllByRole } = await expectMatches("None of these");
+  expect(getAllByRole("button")).toHaveLength(21);
+});
+
+// Covers REQ-TITLE-1
+test("adult titles are found like any other", async () => {
+  tmdb.entries = [{ ...HEAT, id: 77, title: "Late Night Heat", year: 1999, adult: true }];
+  await openTab();
+  await addMovie("Late Night Heat");
+  await pick("Late Night Heat (1999)");
+  await expectCard("Late Night Heat", "1999 (from TMDB)");
+});
+
+// Covers REQ-TITLE-3
+test("a match without a year or a poster can be picked too", async () => {
+  tmdb.entries = [
+    { id: 5, title: "Heat", hasPoster: false },
+    { kind: "tv", id: 6, title: "Heat", hasPoster: false },
+  ];
+  await openTab();
+  await addMovie("Heat");
+  const { getByRole, queryAllByRole } = await expectMatches("Heat", "Heat (TV show)");
+  expect(queryAllByRole("img", { hidden: true })).toEqual([]);
+  expect(getByRole("button", { name: "Heat" }).querySelector("img")).toBeNull();
+  await pick("Heat");
+  await waitFor(() => expect(card("Heat")).not.toMatch(/pick a match|not checked/));
+  expect(card("Heat")).not.toContain("from TMDB");
+});
+
+// Covers REQ-TITLE-6
+test("TITLE-24: TMDB is busy", async () => {
+  tmdb.entries = [HEAT];
+  tmdb.timesBusy = 3;
+  tmdb.isHeld = true;
+  await openTab();
+  await addMovie("Heat");
+  for (const wait of [1_000, 2_000, 4_000]) {
+    await waitFor(() => expect(tmdb.waits.at(-1)).toBe(wait));
+    expect(card("Heat")).toContain("not checked yet");
+    tmdb.goOn();
+  }
+  await expectMatches("Heat (1995)");
+  expect(card("Heat")).not.toContain("not verified, TMDB unreachable");
+  await pick("Heat (1995)");
+  await expectCard("Heat", "1995 (from TMDB)");
+});
+
+// Covers REQ-TITLE-9
+test("TITLE-25: The app stops during a check", async () => {
+  tmdb.entries = [HEAT];
+  tmdb.state = "never answers";
+  await openTab();
+  await addMovie("Heat");
+  await expectCard("Heat", "not checked yet");
+  await waitFor(() => expect(tmdb.asked).toEqual(["Heat"]));
+  await app.stop();
+  await closeTab();
+  tmdb.state = "works";
+  await app.start();
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["Heat"]);
+  await checked();
+  expect(card("Heat")).toContain("pick a match");
+});
+
+// Covers REQ-TITLE-1, REQ-TITLE-5
+test("TITLE-28: A title the app can't guess", async () => {
+  tmdb.entries = [{ id: 244786, title: "Whiplash", year: 2014 }];
+  await openTab();
+  await addMovie("Wiplash");
+  await expectCard("Wiplash", "can't find in TMDB");
+  await expectMessage(NOT_IN_TMDB("Wiplash"));
+  expectNoQuestion();
+});
+
+// --- Requirements without an example of their own ---
+
+describe("the box with matches", () => {
+  // Covers REQ-ADD-2, REQ-TITLE-3
+  test("closing the tab without picking keeps the movie, marked “pick a match”", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    await addMovie("Heat");
+    await expectMatches("Heat (1995)");
+    await closeTab();
+    await openTab();
+    await expectTitles(TO_WATCH_READ, ["Heat"]);
+    expect(card("Heat")).toContain("pick a match");
+  });
+
+  // Covers REQ-TITLE-3
+  test("clicking outside it closes it, and the next question still comes", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    await add({ Title: "Heat" });
+    const dialog = await expectQuestion(/Which one do you mean\?/);
+    fireEvent.click(dialog.parentElement!);
+    await expectQuestion(/Who recommended this\?/);
+    await answer("Skip");
+    await expectCard("Heat", "pick a match");
+  });
+
+  // Covers REQ-TITLE-3
+  test("Esc closes it too, and other keys don't", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    await add({ Title: "Heat" });
+    await expectQuestion(/Which one do you mean\?/);
+    await user.keyboard("a");
+    await expectQuestion(/Which one do you mean\?/);
+    await user.keyboard("{Escape}");
+    await expectQuestion(/Who recommended this\?/);
+    await answer("Skip");
+    await expectCard("Heat", "pick a match");
+  });
+
+  // Covers REQ-ADD-2, REQ-TITLE-3
+  test("closing it with Esc while adding, then Yes to the duplicate, keeps the movie to pick a match later", async () => {
+    await givenMatched(HEAT);
+    await openTab();
+    await add({ Title: "Heat" });
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+    await answer("Yes");
+    await expectQuestion(/Who recommended this\?/);
+    await answer("Skip");
+    await settled();
+    expectNoQuestion();
+    await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+    expect(card("Heat")).toContain("pick a match");
+    expect(undoBar("Undo").disabled).toBe(false);
+  });
+
+  // Covers REQ-ADD-2, REQ-TITLE-3
+  test("closing it while adding asks about a duplicate on Done too", async () => {
+    await givenMatched(HEAT, {}, DONE);
+    await openTab();
+    await add({ Title: "heat", "Recommended by": "Anna" });
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await expectQuestion(/“Heat” is already on Done\. Do you still want to add it\?/);
+    await answer("No");
+    await settled();
+    await expectTitles(TO_WATCH_READ, []);
+  });
+
+  // Covers REQ-ADD-3, REQ-TITLE-3, REQ-TITLE-7
+  test("closing it after changing a title or type, or from the label, asks nothing", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await givenChecked("Heat");
+    given({ title: "Heat", type: "Book", recommender: "Anna" });
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    await changeType("Heat", "Movie");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    await click("Heat", "pick a match");
+    await expectMatches("Heat (1995)");
+    await user.keyboard("{Escape}");
+    await settled();
+    expectNoQuestion();
+    expect(titles(TO_WATCH_READ)).toEqual(["Heat", "Heat", "Heat", "Heat"]);
+  });
+
+  // Covers REQ-TITLE-6
+  test("if TMDB goes away while I pick, nothing changes and the app says so", async () => {
+    tmdb.entries = [HEAT];
+    await givenChecked("Heat");
+    await openTab();
+    await click("Heat", "pick a match");
+    await expectMatches("Heat (1995)");
+    tmdb.state = "unreachable";
+    await pick("Heat (1995)");
+    await expectMessage("Couldn't save the match: TMDB can't be reached. Try again later.");
+    expect(card("Heat")).toContain("pick a match");
+  });
+
+  // Covers REQ-TITLE-7
+  test("if TMDB can't be reached when I click the label, the label stays", async () => {
+    tmdb.entries = [HEAT];
+    await givenChecked("Heat");
+    tmdb.state = "unreachable";
+    await openTab();
+    await click("Heat", "pick a match");
+    await expectMessage("Couldn't check “Heat”: TMDB can't be reached. Try again later.");
+    expect(card("Heat")).toContain("pick a match");
+  });
+});
+
+describe("undo", () => {
+  // Covers REQ-EDIT-5
+  test("picking a match while adding is part of adding", async () => {
+    tmdb.entries = [BUDAPEST];
+    await openTab();
+    await addMovie("Grand Budapest Hotel", { Year: "2015" });
+    await pick("The Grand Budapest Hotel (2014)");
+    await answer("Yes");
+    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+    await clickUndoBar("Undo");
+    await expectTitles(TO_WATCH_READ, []);
+    await clickUndoBar("Redo");
+    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+  });
+
+  // Covers REQ-EDIT-5, REQ-TITLE-13
+  test("picking a match while renaming is part of renaming", async () => {
+    await givenMatched(HEAT);
+    tmdb.entries.push(BUDAPEST);
+    await openTab();
+    await edit("Heat", "Title", "Grand Budapest Hotel");
+    await pick("The Grand Budapest Hotel (2014)");
+    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+    await settled();
+    await pressCmdZ();
+    await expectCard("Heat", "1995 (from TMDB)", "Netflix");
+    expect(undoBar("Undo").disabled).toBe(true);
+  });
+
+  // Covers REQ-EDIT-5
+  test("picking a match later is a change of its own", async () => {
+    tmdb.entries = [BUDAPEST];
+    await givenChecked("Grand Budapest Hotel");
+    await openTab();
+    await click("Grand Budapest Hotel", "pick a match");
+    await pick("The Grand Budapest Hotel (2014)");
+    await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
+    await clickUndoBar("Undo");
+    await expectTitles(TO_WATCH_READ, ["Grand Budapest Hotel"]);
+    await expectCard("Grand Budapest Hotel", "pick a match");
+  });
+
+  // Covers REQ-EDIT-5, REQ-EDIT-7
+  test("what the app checks by itself never stops an undo", async () => {
+    await openTab();
+    tmdb.state = "unreachable";
+    await addMovie("Heat");
+    await expectCard("Heat", "not verified, TMDB unreachable");
+    tmdb.state = "works";
+    tmdb.entries = [HEAT];
+    await edit("Heat", "Notes", "Loud");
+    await checked();
+    expect(card("Heat")).toContain("pick a match");
+    await clickUndoBar("Undo");
+    await waitFor(() => expect(card("Heat")).not.toContain("Loud"));
+    await clickUndoBar("Undo");
+    await expectTitles(TO_WATCH_READ, []);
+  });
+});
+
+describe("changing a title or type", () => {
+  // Covers REQ-ADD-3
+  test("No to the duplicate question puts the old title back", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await pick("Heat (1995)");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to change it\?/);
+    await answer("No");
+    await expectTitles(TO_WATCH_READ, ["Heat", "Casino"]);
+    await expectCard("Casino", "Drama, Crime (from TMDB)");
+    expect(card("Casino")).not.toContain("pick a match");
+    expect(undoBar("Undo").disabled).toBe(true);
+  });
+
+  // Covers REQ-ADD-3
+  test("Yes to the duplicate question keeps the new title and its match", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await pick("Heat (1995)");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to change it\?/);
+    await answer("Yes");
+    await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
+    await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+    expect(card("Heat")).not.toContain("pick a match");
+  });
+
+  // Covers REQ-ADD-3, REQ-EDIT-3
+  test.each(["No", "closing the tab"])("the same when the new title isn't in TMDB (%s)", async (way) => {
+    await givenChecked("Anna's film");
+    await givenChecked("Ana's film");
+    await openTab();
+    await edit("Ana's film", "Title", "Anna's film");
+    await expectQuestion(/“Anna's film” is already on To watch \/ read\. Do you still want to change it\?/);
+    if (way === "No") await answer("No");
+    else {
+      await closeTab();
+      await openTab();
+    }
+    await expectTitles(TO_WATCH_READ, ["Anna's film", "Ana's film"]);
+  });
+
+  // Covers REQ-TITLE-12
+  test("only the newest title counts, even if an older check answers later", async () => {
+    tmdb.entries = [HEAT, CASINO];
+    await givenChecked("Zorblax");
+    tmdb.timesBusy = 1;
+    tmdb.isHeld = true;
+    await openTab();
+    await edit("Zorblax", "Title", "Heat");
+    await waitFor(() => expect(tmdb.waits).toHaveLength(1));
+    await edit("Heat", "Title", "Casino");
+    tmdb.goOn();
+    const matches = await expectMatches("Casino (1995)");
+    expect(matches.queryByRole("button", { name: "Heat (1995)" })).toBeNull();
+    await pressEscape();
+    await settled();
+    expectNoQuestion();
+  });
+
+  // Covers REQ-TITLE-13
+  test("what I typed myself stays when TMDB's details are cleared", async () => {
+    await givenMatched(HEAT, { genre: "Best of all" });
+    tmdb.state = "unreachable";
+    await openTab();
+    await edit("Heat", "Title", "Heet");
+    await expectCard("Heet", "not verified, TMDB unreachable", "Best of all (typed by me)", "Where to watch: unknown");
+    expect(card("Heet")).not.toContain("1995");
+  });
+});
+
+// Covers REQ-TITLE-14
+test("I can type my own year for a matched movie, and clearing it brings TMDB's back", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  const field = await edit("Heat", "Year", "1996");
+  await expectCard("Heat", "1996 (typed by me)");
+  await edit("Heat", "Year", "");
+  await expectCard("Heat", "1995 (from TMDB)");
+  expect(field.value).toBe("");
+  expect(field.placeholder).toBe("1995 (from TMDB)");
+});
+
+describe("when TMDB is busy", () => {
+  // Covers REQ-TITLE-6
+  test("the app says so, I can carry on, and after about 30 seconds it counts as unreachable", async () => {
+    tmdb.timesBusy = 100;
+    tmdb.isHeld = true;
+    const tab = await openTab();
+    await addMovie("Heat");
+    await waitFor(() => expect(tmdb.waits).toEqual([1_000]));
+    await act(async () => void tab.root.dispatchEvent(new Event("visibilitychange")));
+    await expectMessage("TMDB is busy. Still checking “Heat”…");
+    await add({ Title: "Piranesi", Type: "Book", "Recommended by": "Ben" });
+    await expectTitles(TO_WATCH_READ, ["Heat", "Piranesi"]);
+    tmdb.isHeld = false;
+    tmdb.goOn();
+    await expectCard("Heat", "not verified, TMDB unreachable");
+    expect(tmdb.waits.slice(0, 5)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000]);
+    await tab.catchUp();
+    await expectMessage("Couldn't check “Heat”");
+    expect(tab.root.textContent).not.toContain("Still checking");
+  });
+});
+
+describe("when TMDB is busy and says how long to wait", () => {
+  // Covers REQ-TITLE-6
+  test.each([
+    ["a little", 3, [3_000, 3_000, 4_000, 8_000, 13_000]],
+    ["more than 16 seconds", 20, [20_000, 11_000]],
+    ["more than 30 seconds", 60, [31_000]],
+  ])("%s: the app keeps trying for about 30 seconds in all", async (_howLong, seconds, waits) => {
+    tmdb.timesBusy = 100;
+    tmdb.retryAfter = seconds;
+    await openTab();
+    await addMovie("Heat");
+    await expectCard("Heat", "not verified, TMDB unreachable");
+    expect(tmdb.waits.slice(0, waits.length)).toEqual(waits);
+    // Once more after the last wait, and then it stops.
+    expect(tmdb.asked.slice(0, waits.length + 1)).toEqual(Array(waits.length + 1).fill("Heat"));
+  });
+
+  // Covers REQ-TITLE-6
+  test("if it can be reached again after that, the movie is checked", async () => {
+    tmdb.entries = [HEAT];
+    tmdb.timesBusy = 1;
+    tmdb.retryAfter = 20;
+    await openTab();
+    await addMovie("Heat");
+    await pick("Heat (1995)");
+    await expectCard("Heat", "1995 (from TMDB)");
+    expect(tmdb.waits).toEqual([20_000]);
+  });
+});
+
+// Covers REQ-TITLE-6
+test.each(["broken", "unreadable"] as const)("if TMDB's answer is %s, it counts as unreachable", async (state) => {
+  tmdb.entries = [HEAT];
+  tmdb.state = state;
+  await openTab();
+  await addMovie("Heat");
+  await expectCard("Heat", "not verified, TMDB unreachable");
+  await expectMessage("Couldn't check “Heat”: TMDB can't be reached.");
+  tmdb.state = "works";
+  await edit("Heat", "Notes", "Loud");
+  await checked();
+  expect(card("Heat")).toContain("pick a match");
+});
+
+// Covers CON-5
+test("the app refuses a match or a country it doesn't know", async () => {
+  const id = await givenMatched(HEAT);
+  const { listId } = await (await fetch(`${app.url}/api/lists`)).json() as { listId: string };
+  const send = async (path: string, body: object) => {
+    const response = await fetch(`${app.url}/api/items/${id}/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tab: "x", list: listId, version: 0, confirmed: [], ...body }),
+    });
+    return [response.status, await response.json()];
+  };
+  for (const match of ["Heat", { kind: "person", id: 1 }, { kind: "movie" }, { kind: "movie", id: "949" }]) {
+    expect((await send("match", { match }))[0]).toBe(400);
+  }
+  expect(await send("match", { match: { kind: "person", id: 1 } })).toEqual([400, { error: "unknown match" }]);
+  expect(await send("look-up", { country: "Atlantis" })).toEqual([400, { error: "unknown country" }]);
+  expect(tmdb.asked).toEqual([]);
+});
+
+describe("the TMDB key", () => {
+  // Covers REQ-TITLE-6
+  test.each([["missing", null], ["refused", "wrong"]])("when it's %s, the app says what to do", async (_why, key) => {
+    tmdb.key = key;
+    const tab = await openTab();
+    await addMovie("Heat");
+    await expectCard("Heat", "not verified, TMDB unreachable");
+    await tab.catchUp();
+    const warning = "The TMDB key is missing or doesn't work. Save it again with: npm run save-tmdb-key";
+    await expectMessage(warning);
+    // Once it's saved again, there's nothing to restart.
+    tmdb.key = "pretend.tmdb.key";
+    await edit("Heat", "Notes", "Loud");
+    await checked();
+    expect(card("Heat")).toContain("can't find in TMDB");
+    expect(tab.root.textContent).not.toContain(warning);
+  });
+});
+
+// Covers CON-10, REQ-TITLE-9
+test("if TMDB's answer can't be saved, e.g. on a full disk, the movie keeps its label and is checked later", async () => {
+  tmdb.entries = [HEAT];
+  given({ title: "Heat" });
+  app.database.exec(`CREATE TRIGGER full BEFORE UPDATE ON items BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+  await openTab();
+  await checked();
+  expect(card("Heat")).toContain("not checked yet");
+  app.database.exec("DROP TRIGGER full");
+  await edit("Heat", "Notes", "Loud");
+  await checked();
+  expect(card("Heat")).toContain("pick a match");
+});
+
+// Covers REQ-TITLE-9. The movies that wait stay in the database, so a long list doesn't fill up the memory.
+test("thousands of movies waiting to be checked are read one at a time", async () => {
+  const insert = app.database.prepare(
+    `INSERT INTO items (title, type, year, genre, recommender, link, notes, date_added, position, times_asked, tmdb)
+     VALUES (?, 'Movie', '', '', '', '', '', '2026-12-18T12:00:00Z', ?, 1, json('{"label":"not checked yet","whereToWatch":[]}'))`,
+  );
+  app.database.exec("BEGIN");
+  for (let index = 0; index < 3_000; index++) insert.run(`Movie ${index}`, index);
+  app.database.exec("COMMIT");
+  tmdb.entries = [{ id: 8, title: "Movie", year: 2000 }];
+  app.checks.useMyList();
+  await app.checks.finished();
+  expect(tmdb.asked.length).toBeGreaterThanOrEqual(3_000);
+  // While TMDB answers one, no other request may already be waiting.
+  expect(tmdb.mostWaiting).toBe(0);
+  const left = app.database.prepare("SELECT count(*) AS count FROM items WHERE tmdb LIKE '%not checked yet%'").get();
+  expect(left).toEqual({ count: 0 });
+}, 60_000);
+
+// Covers REQ-TITLE-1
+test("what I'm adding goes ahead of what the app checks by itself", async () => {
+  tmdb.entries = [HEAT];
+  for (const title of ["Aaa", "Bbb", "Ccc"]) given({ title });
+  tmdb.timesBusy = 1;
+  tmdb.isHeld = true;
+  await openTab();
+  await waitFor(() => expect(tmdb.waits).toHaveLength(1));
+  await addMovie("Heat");
+  await settledExceptChecks();
+  tmdb.goOn();
+  await pick("Heat (1995)");
+  expect(tmdb.asked.indexOf("Heat")).toBeLessThan(tmdb.asked.indexOf("Bbb"));
+});
+
+const settledExceptChecks = () => waitFor(() => expect(card("Heat")).toContain("not checked yet"));
+
+// Covers REQ-TITLE-5
+test("no messages appear for what the app checks by itself", async () => {
+  given({ title: "Zorblax" });
+  await openTab();
+  await checked();
+  expect(card("Zorblax")).toContain("can't find in TMDB");
+  expectNoMessages();
+});

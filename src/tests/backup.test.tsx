@@ -124,7 +124,7 @@ test("DATA-8: Google Drive comes back", async () => {
   await tab.catchUp();
   await expectMessage("Backed up on this laptop only");
   drive.folder = available;
-  await add({ Title: "A", "Recommended by": "Anna" });
+  await add({ Title: "A", Type: "Book", "Recommended by": "Anna" });
   await settled();
   await app.backups.finished();
   await tab.catchUp();
@@ -145,7 +145,7 @@ test("DATA-14: No backup possible", async () => {
     "Couldn't back up today: Google Drive isn't available, and the backup folder on this laptop can't be used.",
   );
   drive.folder = available;
-  await add({ Title: "A", "Recommended by": "Anna" });
+  await add({ Title: "A", Type: "Book", "Recommended by": "Anna" });
   await expectTitles(TO_WATCH_READ, ["A"]);
   await settled();
   await app.backups.finished();

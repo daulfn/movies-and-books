@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-17.
+Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-22.
 
 This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed. How an AI agent should work with this spec is in CLAUDE.md.
 
@@ -61,7 +61,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 | Where to watch | **The app** (movies) | See 3.6. |
 | Date added | Automatic |  |
 
-`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, a “Who recommended this?” I didn’t answer counts as a Skip (3.4), and a movie with no match picked is marked “not verified, pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way.
+`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I typed a year that differs from TMDB's, the app asks about it right after I pick a match, before duplicates. If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, a “Who recommended this?” I didn’t answer counts as a Skip (3.4), and a movie with no match picked is marked “pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way.
 
 `REQ-ADD-3` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
 
@@ -69,20 +69,20 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 
 I often don't know a movie's exact title (a missing "The", a misspelling), and different movies can share a title.
 
-- `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed.
+- `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed. If TMDB finds nothing, the app searches again with parts of the title (at most 9 more searches), and offers only titles spelled almost the same as mine. A movie can also be found by its original title, but the matches show only the English one. Titles TMDB marks as adult are offered like any others.
 - `REQ-TITLE-2` **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
-- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
+- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches. I can close the box without choosing, with Esc or by clicking outside it. The movie then shows a "pick a match" button, which opens the box again. When I'm adding the movie, the app still asks about duplicates, comparing only titles.
 - `REQ-TITLE-4` The chosen movie's **official title, year and genre** are saved. For genre, all the genres TMDB gives are saved, e.g. “Crime, Drama, Thriller”.
-- `REQ-TITLE-5` If **nothing matches**, I can save it as typed. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
-- `REQ-TITLE-6` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**.
-- `REQ-TITLE-7` Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "not verified, pick a match" until I pick one, now or later. The label is a button that shows the matches; Claude can show them too. If it finds none, the movie is marked "can't find in TMDB". A movie marked “not verified, pick a match” isn’t checked again automatically: when I click the label, the app searches TMDB again, so the matches are up to date.
+- `REQ-TITLE-5` If **nothing matches**, it is saved as I typed it, with no question about the title, and the app tells me. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
+- `REQ-TITLE-6` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**. If TMDB says there are too many searches, the app waits and tries again by itself, a little longer each time, for about 30 seconds before it counts as unreachable.
+- `REQ-TITLE-7` Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "pick a match" until I pick one, now or later. The label is a button that shows the matches; Claude can show them too. If it finds none, the movie is marked "can't find in TMDB". A movie marked “pick a match” isn’t checked again automatically: when I click the label, the app searches TMDB again, so the matches are up to date.
 - `REQ-TITLE-8` **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or ask Claude to check it again.
-- `REQ-TITLE-9` **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable".
+- `REQ-TITLE-9` **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable". A movie whose check hasn't finished, e.g. because the laptop was shut down, is marked the same way and checked the same way.
 - `REQ-TITLE-10` Every such label says **why** the title isn't verified, never just "not verified".
 - `REQ-TITLE-11` When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
 - `REQ-TITLE-12` The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
 - `REQ-TITLE-13` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.) If a movie’s new title finds matches and I haven’t picked one yet, the old year, genre and where to watch are kept, with a warning that they may be for the old title, e.g. “These details may be for the old title. Pick a match to update them.” When I pick a match, its details replace them.
-- `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me.
+- `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me. For a matched movie, if I clear a year or genre I typed, TMDB's comes back. If my genre differs from TMDB's, the app shows TMDB's next to it.
 - `REQ-TITLE-15` When a movie I typed by hand **gets verified later**:
   - **Year:** if mine differs from TMDB's, the app tells me TMDB's year and asks. It's replaced only if I agree.
   - **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
@@ -117,11 +117,11 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 ### 3.6 Where to watch
 
 - `REQ-WATCH-1` For each movie, the app shows **where it's available in my three countries**: **United Kingdom** (home, shown first), **Spain** and **Bulgaria**.
-- `REQ-WATCH-2` For each country: streaming, whether by subscription or to rent (e.g. Netflix, Prime Video, Apple TV), shown together. Options to buy aren’t shown, and neither is cinema: TMDB has no cinema listings. For cinema, I ask Claude in a chat, and it searches the web itself.
+- `REQ-WATCH-2` For each country: streaming, whether by subscription, free (with or without ads) or to rent (e.g. Netflix, BBC iPlayer, YouTube, Apple TV), shown together. If a service is listed under its own name, its version with ads and its Amazon or Apple TV channel aren't listed separately. Options to buy aren’t shown, and neither is cinema: TMDB has no cinema listings. For cinema, I ask Claude in a chat, and it searches the web itself.
 - `REQ-WATCH-3` **Any other country on demand:** I pick a country and the app looks it up.
-- `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**, or when I ask Claude where it’s available (3.8), or by itself once it’s more than 6 months old (TMDB’s terms, below). Countries I've asked about on demand are remembered, with their dates. There is one refresh button per movie, and it looks up every country shown again, including the ones I asked about on demand.
+- `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**, or when I ask Claude where it’s available (3.8), or by itself once it’s more than 6 months old (TMDB’s terms, below). Countries I've asked about on demand are remembered, with their dates. There is one refresh button per movie, and it looks up every country shown again, including the ones I asked about on demand. Refresh also updates the year and genre from TMDB. What I typed stays.
 - `REQ-WATCH-5` If nothing is found for a country, the app says so plainly; it never guesses.
-- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions. The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch) are more than 6 months old, the app looks the movie up again by itself. Coverage for Bulgaria to be checked early. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen. **[OPEN Q4]**
+- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions. The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch) are more than 6 months old, the app looks the movie up again by itself. If TMDB can't be reached then, the old details stay, with their old date and a message that they are more than 6 months old, until it can. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen.
 
 ### 3.7 Edit and delete
 
@@ -271,6 +271,13 @@ These become the tests. How to read them:
 - **Then** the app says “Past Lives” is already on To watch / read, and asks if I still want to add it
 - **And** when I answer Yes, it is added as “Past Lives”, without the space
 
+**ADD-17: Closing the matches box** *(slice 2)* · covers `REQ-ADD-2`, `REQ-TITLE-3`
+
+- **Given** "Heat" is on To watch / read
+- **When** I add "Heat" and close the box of matches without choosing
+- **Then** the app says "Heat" is already on To watch / read, and asks if I still want to add it
+- **And** when I answer No, nothing is added
+
 ### TITLE: title check (3.2)
 
 **TITLE-1: Near-miss title** *(slice 2)* · covers `REQ-TITLE-1`, `REQ-TITLE-3`, `REQ-TITLE-4`
@@ -291,7 +298,7 @@ These become the tests. How to read them:
 
 - **Given** I'm adding a movie
 - **When** I type a made-up title and no matches are found
-- **Then** I can save it anyway, and it is marked "can't find in TMDB"
+- **Then** it is saved as I typed it, with no question about the title, and it is marked "can't find in TMDB"
 
 **TITLE-4: TMDB unreachable** *(slice 2)* · covers `REQ-TITLE-6`, `REQ-TITLE-10`
 
@@ -340,7 +347,7 @@ These become the tests. How to read them:
 - **And** TMDB can be reached now
 - **When** I use my list (in the browser or through Claude)
 - **Then** the app checks "Heat" again without my asking
-- **And** if TMDB finds matches, even just one, the label becomes "not verified, pick a match", and nothing else changes until I pick
+- **And** if TMDB finds matches, even just one, the label becomes "pick a match", and nothing else changes until I pick
 
 **TITLE-11: No match is not checked again automatically** *(slice 2)* · covers `REQ-TITLE-5`
 
@@ -366,7 +373,7 @@ These become the tests. How to read them:
 - **Given** "Heat" was added in slice 1 and is marked "not checked yet"
 - **And** TMDB can be reached
 - **When** I use my list
-- **Then** the app checks "Heat", and the label becomes "not verified, pick a match" (or "can't find in TMDB" if there is no match)
+- **Then** the app checks "Heat", and the label becomes "pick a match" (or "can't find in TMDB" if there is no match)
 
 **TITLE-15: Renamed to a title with no match** *(slice 2)* · covers `REQ-TITLE-13`
 
@@ -385,11 +392,11 @@ These become the tests. How to read them:
 - **Given** "Dune" is on my list as a Book
 - **When** I change its type to Movie
 - **Then** the app searches TMDB for "Dune" and shows the matches
-- **And** until I pick one, it is marked "not verified, pick a match"
+- **And** until I pick one, it is marked "pick a match"
 
 **TITLE-18: The label shows the matches** *(slice 2)* · covers `REQ-TITLE-7`
 
-- **Given** "Heat" is marked "not verified, pick a match"
+- **Given** "Heat" is marked "pick a match"
 - **When** I click the label
 - **Then** the app shows the TMDB matches for "Heat", with their years
 - **And** when I pick "Heat (1995)", the label is removed, and year 1995 and its genre are saved, shown "from TMDB"
@@ -402,7 +409,7 @@ These become the tests. How to read them:
 
 **TITLE-20: “Pick a match” isn’t checked automatically** *(slice 2)* · covers `REQ-TITLE-7`
 
-- **Given** “Heat” is marked “not verified, pick a match”
+- **Given** “Heat” is marked “pick a match”
 - **When** I use my list again
 - **Then** the app doesn’t search TMDB for “Heat”, and the label stays
 - **And** when I click the label, the app searches TMDB again and shows the matches it finds now
@@ -419,6 +426,43 @@ These become the tests. How to read them:
 - **When** I change its title to “Casino”, and the app shows matches, but I don’t pick one
 - **Then** year 1995 and genre “Crime” are kept, with the warning “These details may be for the old title. Pick a match to update them.”
 - **And** when I pick “Casino (1995)”, its year and genre replace them, and the warning is gone
+
+**TITLE-23: A misspelled title** *(slice 2)* · covers `REQ-TITLE-1`
+
+- **Given** I'm adding a movie, and TMDB finds nothing for "Litle Women"
+- **When** I add "Litle Women"
+- **Then** the app offers "Little Women (2019)"
+
+**TITLE-24: TMDB is busy** *(slice 2)* · covers `REQ-TITLE-6`
+
+- **Given** TMDB says there are too many searches
+- **When** I add "Heat", and TMDB answers again a few seconds later
+- **Then** the app shows the matches for "Heat" without my doing anything, and it is never marked "not verified, TMDB unreachable"
+
+**TITLE-25: The app stops during a check** *(slice 2)* · covers `REQ-TITLE-9`
+
+- **Given** I added "Heat", and the app stopped before TMDB answered
+- **When** I start the app and use my list again
+- **Then** "Heat" is on my list, and the app checks it without my asking
+
+**TITLE-26: A typo in a one-word title** *(slice 2)* · covers `REQ-TITLE-1`
+
+- **Given** I'm adding a movie, and TMDB finds nothing for "Oppenhiemer"
+- **When** I add "Oppenhiemer"
+- **Then** the app offers "Oppenheimer (2023)"
+
+**TITLE-27: A wrong small word** *(slice 2)* · covers `REQ-TITLE-1`
+
+- **Given** I'm adding a movie, and TMDB finds nothing for "Anatomy of the Fall"
+- **When** I add "Anatomy of the Fall"
+- **Then** the app offers "Anatomy of a Fall (2023)"
+
+**TITLE-28: A title the app can't guess** *(slice 2)* · covers `REQ-TITLE-1`, `REQ-TITLE-5`
+
+- **Given** I'm adding a movie, and neither TMDB nor the app's second try finds a title close to "Wiplash"
+- **When** I add "Wiplash"
+- **Then** it is saved as "Wiplash", marked "can't find in TMDB", with no question about the title
+- **And** the app says "Just so you know, “Wiplash” isn't in TMDB. I saved it anyway. If you change the title, I'll check it again."
 
 ### NUDGE: who recommended it? (3.4)
 
@@ -631,6 +675,13 @@ These become the tests. How to read them:
 
 - **When** I open the About section
 - **Then** it shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.”
+
+**WATCH-10: Old details when TMDB can't be reached** *(slice 2)* · covers `REQ-WATCH-6`
+
+- **Given** "Heat" was matched in TMDB, its details were last checked 7 months ago, and TMDB can't be reached
+- **When** I open the app
+- **Then** the old details stay, with their old date, and the app says "These details are more than 6 months old. TMDB couldn't be reached to update them."
+- **And** when TMDB can be reached and I use my list again, the details are updated, the date shows today, and the message is gone
 
 ### EDIT: edit and delete (3.7)
 
@@ -1064,7 +1115,7 @@ These become the tests. How to read them:
 
 - **Given** I told Claude "add Little Women", and Claude asked which match I mean
 - **When** I don't answer, and start a new chat
-- **Then** "Little Women" is on my list, marked “not verified, pick a match”
+- **Then** "Little Women" is on my list, marked “pick a match”
 
 ## 5. Not in v1 (later)
 
@@ -1079,6 +1130,8 @@ These become the tests. How to read them:
 - **Help picking what to watch or read.** The app doesn’t pick or suggest for me, and doesn’t show a description of what an item is about. I look at my list and decide myself.
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
+- **Better guessing of movie titles.** In v1, the app finds a misspelled title only by leaving out a word or searching for the beginning of its longest word (3.2), so it misses some, e.g. “Wiplash” for “Whiplash”. Later: whenever a person could guess which movie I mean, despite wrong letters or missing small words, the app finds it too, as Google does.
+- **Hiding some items.** Keep certain items on my list, e.g. adult titles, but hide them when I share the list with someone. Maybe later.
 
 ## 6. Constraints
 
@@ -1090,7 +1143,7 @@ Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
   One language for both the browser screens and the logic behind them. Types catch many mistakes before the code runs, which matters when AI writes most of it. The TMDB, Claude and testing tools all support it well.
 - `CON-3` **Data lives in a small database: SQLite.** A real database that is a single file on the laptop. No separate database server to install or run.
 - `CON-4` **My list stays private.** The database file is **not** in the project folder and **never** goes to GitHub. Only the code and this spec do. Two outside services see parts of my list: Claude sees the items it reads or changes when I chat, and TMDB sees the titles I look up.
-- `CON-5` **Locked to my laptop.** The background program accepts connections only from this laptop, never from other devices on the network. It refuses requests from other websites open in my browser, so websites can't read or change my list. Other programs on my laptop could still reach it, as with most local apps; for a personal app, that's an accepted risk. The TMDB key is kept out of the code and never goes to GitHub.
+- `CON-5` **Locked to my laptop.** The background program accepts connections only from this laptop, never from other devices on the network. It refuses requests from other websites open in my browser, so websites can't read or change my list. Other programs on my laptop could still reach it, as with most local apps; for a personal app, that's an accepted risk. The TMDB key is kept out of the code and never goes to GitHub. The TMDB key is kept in the macOS Keychain. I save it with `npm run save-tmdb-key`. If it's missing or TMDB refuses it, the app says “The TMDB key is missing or doesn't work. Save it again with: npm run save-tmdb-key”.
 - `CON-6` **Automatic backup, nothing to remember.** The app copies the database to a backup folder in my Google Drive, once a day (the first time I use my list that day, in the browser or through Claude), keeping the last 10 copies. Older copies are deleted automatically. Each backup is made safely while the app runs, never a half-written copy. The live database itself is **not** kept in Google Drive.
 - `CON-7` **If Google Drive isn't available** or the backup to it fails, the app saves the backup in a folder on my laptop instead (outside the project folder, like the database), also keeping the last 10 copies, and warns me, saying why: "Backed up on this laptop only: Google Drive isn't available." Once Drive is available again, the app backs up there the next time I use my list, even if it already made a laptop backup that day. If only the app's backup folder inside Drive is missing, the app creates it; it never creates the Google Drive folder itself. The app can only check that the copy reached the Google Drive folder on my laptop; uploading it to the cloud is Google Drive's job.
 - `CON-8` **Restoring a backup** uses a restore command, so I never copy database files by hand:
@@ -1127,7 +1180,7 @@ Nothing left to decide.
 
 **To find out** (before slice 2, unless it says otherwise)
 
-4. **Bulgaria coverage.** How well does TMDB cover where to watch in Bulgaria? TMDB has Bulgarian data (JustWatch lists e.g. Netflix, HBO Max and Nova Play there), but how complete it is can only be checked with the TMDB key: at the start of slice 2, look up a few movies known to be on Netflix or HBO Max in Bulgaria. (`REQ-WATCH-1`) *Blocks slice 2.*
+Nothing left to find out.
 
 **Decided** (kept for the record):
 
@@ -1137,6 +1190,8 @@ Nothing left to decide.
 
 3. **Cinema listings.** Decided: TMDB has no cinema listings, so the app shows no cinema (`REQ-WATCH-2`). For cinema, I ask Claude in a chat, and it searches the web itself. Nothing to build.
 
+4. **Bulgaria coverage.** Decided: good enough. Checked on 19 December 2026: TMDB had the right service for 47 of 48 titles known to be on Netflix or HBO Max in Bulgaria.
+
 5) **TMDB terms of use.** Decided: read. They allow this app, free, for personal non-commercial use, if the app credits TMDB and keeps no TMDB data longer than 6 months. Both are in `REQ-WATCH-6`.
 
 6. **Blocking failing merges.** Decided: checked, and GitHub can’t do it on a private repository without a paid plan. No paid plan: the checks still run on every push, and I just don’t merge a change that fails (`CON-9`).
@@ -1144,7 +1199,7 @@ Nothing left to decide.
 7) **Editing done details.** Decided: yes. The date I watched it, the rating and "would recommend" are in the 3.1 field table, and I can change them later like any field I fill in; the rating stays 1 to 5.
 8) **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-3`).
 9) **Matched and unmatched movies.** Is a matched "Heat (1995)" a duplicate of an unmatched "Heat" I typed, which has no TMDB year? Decided: yes. When either one has no TMDB year, only titles are compared, and I decide (`REQ-ADD-2`).
-10) **"Not verified, pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-7`)? Decided: no. When I click the label, the app searches TMDB again, so the matches are up to date (`REQ-TITLE-7`).
+10) **"Pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-7`)? Decided: no. When I click the label, the app searches TMDB again, so the matches are up to date (`REQ-TITLE-7`).
 11) **Nudge and undo.** If I answer or skip the nudge while adding an item or marking it done, and then undo, what comes back? Decided: answering or skipping is part of the same change, so undo takes it back too, and the app asks again the next time (`REQ-NUDGE-2`).
 12) **Limits for year and genre.** Decided: genre 100 characters; the year is saved as I type it, with a warning if it isn’t a whole number, and a future year I type is saved only after I confirm it (`CON-10`).
 

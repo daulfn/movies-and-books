@@ -1,6 +1,7 @@
 import { cutToLimit } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Lists, NewItem, Outcome, Place, UndoOutcome, Updates,
+  CheckOutcome, ConfirmableQuestion, DoneExtras, EditableField, Lists, LookUpOutcome, MatchId, NewItem, Outcome, Place,
+  UndoOutcome, Updates,
 } from "../shared/types.ts";
 import { createHistory } from "./history.ts";
 
@@ -100,17 +101,47 @@ export function createApi({
     add: (item: NewItem, confirmed: ConfirmableQuestion[]) => change("POST", "items", { item, confirmed }),
     keep,
     /** Takes back an add after a No to the duplicate question. It was never on my list, so there's nothing to undo. */
-    dontAdd: (id: number, version: number) => inOrder(() => request<Outcome>("DELETE", `items/${id}`, { version })),
+    dontAdd: (id: number, version: number, changeNumber: number | null) =>
+      inOrder(async () => {
+        const outcome = await request<Outcome>("DELETE", `items/${id}`, { version });
+        if (changeNumber !== null) history.forget(changeNumber);
+        return outcome;
+      }),
 
     edit: (id: number, field: EditableField, value: string, version: number, confirmed: ConfirmableQuestion[]) =>
       change("PATCH", `items/${id}`, { field, value, version, confirmed }),
     /** The answer is part of adding the item or marking it done, so they're undone together. */
-    answerWhoRecommended: (id: number, recommender: string, version: number, partOf: number) =>
-      inOrder(() =>
-        request<Outcome>("PATCH", `items/${id}`, {
-          field: "recommender", value: recommender, version, confirmed: [], partOf,
-        }),
-      ),
+    answerAsPartOf: (id: number, field: EditableField, value: string, version: number, partOf: number) =>
+      inOrder(() => request<Outcome>("PATCH", `items/${id}`, { field, value, version, confirmed: [], partOf })),
+    /** Takes back an edit after a No to the duplicate question, as if it was never made. */
+    takeBack: (changeNumber: number) =>
+      inOrder(async () => {
+        const outcome = await request<UndoOutcome>("POST", "undo", { changes: [changeNumber], isRedo: false });
+        history.forget(changeNumber);
+        return outcome;
+      }),
+    takeBackWhileClosing(changeNumber: number) {
+      request("POST", "undo", { changes: [changeNumber], isRedo: false }).catch(() => undefined);
+    },
+
+    // What needs TMDB can take a while, so my other changes don't wait for it.
+
+    /** `partOf`: the number of the change that needs this check. `isFresh`: ask TMDB even if it was just asked. */
+    check: (id: number, isFresh: boolean, partOf?: number) =>
+      request<CheckOutcome>("POST", `items/${id}/check`, { isFresh, partOf }),
+    /** Picks a match, or none of them (null). As part of another change, it's undone together with it. */
+    async pick(
+      id: number, match: MatchId | null, version: number,
+      answers: { confirmed: ConfirmableQuestion[]; replaceYear?: boolean }, partOf?: number,
+    ): Promise<Outcome> {
+      const picked = match && { kind: match.kind, id: match.id };
+      const outcome = await request<Outcome>("POST", `items/${id}/match`, { match: picked, version, ...answers, partOf });
+      if (outcome.result === "saved" && partOf === undefined) keep(outcome.change);
+      return outcome;
+    },
+    /** Looks up where to watch: in one country, or again in every country shown. */
+    lookUp: (id: number, country?: string) => request<LookUpOutcome>("POST", `items/${id}/look-up`, { country }),
+
     markDone: (id: number, extras: DoneExtras, version: number) =>
       change("POST", `items/${id}/done`, { ...extras, version }),
     moveBack: (id: number, version: number, confirmed: ConfirmableQuestion[]) =>
@@ -136,7 +167,7 @@ export function createApi({
      */
     editWhileClosing(id: number, field: EditableField, value: string, version: number) {
       const cut = cutToLimit(field, field === "title" ? value.trim() : value);
-      request("PATCH", `items/${id}`, { field, value: cut, version, confirmed: [] }).catch(() => undefined);
+      request("PATCH", `items/${id}`, { field, value: cut, version, confirmed: [], isClosing: true }).catch(() => undefined);
     },
   };
 }

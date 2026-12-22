@@ -7,10 +7,12 @@ import { afterEach, beforeEach, expect } from "vitest";
 import { createApi } from "../browser/api.ts";
 import { App } from "../browser/App.tsx";
 import { type RunningApp, startApp } from "../server/app.ts";
+import type { Tmdb } from "../server/tmdb.ts";
 import type { ListName, NewItem } from "../shared/types.ts";
+import { type Entry, PretendTmdb } from "./pretend-tmdb.ts";
 
 // Every test uses the real screen, the real background program and a real
-// (temporary) database file. Only the clock is fake.
+// (temporary) database file. Only the clock and TMDB are fake.
 
 export const TO_WATCH_READ = "To watch / read";
 export const DONE = "Done";
@@ -20,6 +22,8 @@ let running: RunningApp;
 let requests: Promise<unknown>[] = [];
 export let user: ReturnType<typeof userEvent.setup>;
 export const clock = { now: new Date() };
+/** Knows no titles at all, unless a test gives it some. */
+export let tmdb: PretendTmdb;
 
 /** The animations played so far. jsdom can't play them, so they're only written down. */
 export let animations: { title: string; from: Keyframe }[] = [];
@@ -39,6 +43,7 @@ beforeEach(async () => {
   drive.folder = join(folder, "My Drive");
   clock.now = new Date("2026-12-18T12:00:00Z");
   user = userEvent.setup();
+  tmdb = new PretendTmdb();
   await start();
 });
 
@@ -63,13 +68,20 @@ export const places = {
   googleDrive: () => drive.folder,
 };
 
+let client: Tmdb;
+
 async function start(port = 0) {
+  client = tmdb.connect();
   running = await startApp({
     databaseFile: places.databaseFile,
     backupPlaces: places,
     port,
+    tmdb: client,
     now: () => clock.now,
   });
+  // A test's list doesn't have to survive a power cut. Waiting for the disk at
+  // every save made one test slow down the ones that ran at the same time.
+  running.database.exec("PRAGMA synchronous = OFF");
 }
 
 export const app = {
@@ -81,6 +93,13 @@ export const app = {
   },
   get backups() {
     return running.backups;
+  },
+  /** The app's side of the conversation with TMDB. */
+  get tmdb() {
+    return client;
+  },
+  get checks() {
+    return running.checks;
   },
   async stop() {
     await running.stop();
@@ -104,6 +123,25 @@ export function given(item: Partial<NewItem> & { title: string }, list: ListName
 
 export function givenDone(id: number, extras: { rating?: string; dateWatchedRead?: string } = {}) {
   running.myList.markDone(id, { dateWatchedRead: "", rating: "", wouldRecommend: "", ...extras });
+}
+
+/** Adds a movie that's already matched in TMDB. */
+export async function givenMatched(entry: Entry, item: Partial<NewItem> = {}, list: ListName = TO_WATCH_READ) {
+  const { kind = "movie", id: tmdbId, title } = entry;
+  if (!tmdb.entries.includes(entry)) tmdb.entries.push(entry);
+  const id = given({ title, recommender: "Anna", ...item }, list);
+  const outcome = await running.checks.pick(id, { kind, id: tmdbId }, { confirmed: ["duplicate"] }, {});
+  if (outcome.result !== "saved") throw new Error(`Couldn't match ${title}: ${outcome.result}`);
+  tmdb.asked = [];
+  return id;
+}
+
+/** Adds a movie that was checked in TMDB before I opened the tab. */
+export async function givenChecked(title: string, item: Partial<NewItem> = {}) {
+  const id = given({ title, recommender: "Anna", ...item });
+  await running.checks.check(id, false, {});
+  tmdb.asked = [];
+  return id;
 }
 
 // --- The browser tab ---
@@ -220,7 +258,35 @@ export async function expectUnsavedBox(text: string) {
   return within(box);
 }
 
+/** The box with TMDB's matches. */
+export async function expectMatches(...names: string[]) {
+  const dialog = await inTab().findByRole("dialog", { name: "Matches in TMDB" });
+  const shown = within(dialog).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(shown).toEqual(expect.arrayContaining(names));
+  return within(dialog);
+}
+
+/** Waits until everything is checked in TMDB, and shows in this tab. */
+export async function checked() {
+  await settled();
+  await act(() => running.checks.finished());
+  await tab.catchUp();
+}
+
+/** One of the lines in an item's card about where to watch it, e.g. "United Kingdom". */
+export function whereToWatch(title: string, country: string): string {
+  const region = within(row(title)).getByRole("group", { name: "Where to watch" });
+  return within(region).getByText(country, { selector: "dt" }).parentElement!.textContent;
+}
+
 // --- What I do ---
+
+/** Picks one of TMDB's matches, e.g. "Heat (1995)", or "None of these". */
+export async function pick(name: string) {
+  const dialog = await inTab().findByRole("dialog", { name: "Matches in TMDB" });
+  await user.click(within(dialog).getByRole("button", { name }));
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+}
 
 export async function answer(button: "Yes" | "No" | "Skip") {
   const dialog = await inTab().findByRole("dialog");
