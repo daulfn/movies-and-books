@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-19.
+Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-22.
 
 This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed. How an AI agent should work with this spec is in CLAUDE.md.
 
@@ -69,7 +69,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 
 I often don't know a movie's exact title (a missing "The", a misspelling), and different movies can share a title.
 
-- `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed. If TMDB finds nothing, the app searches again with parts of the title (at most 9 more searches), and offers only titles spelled almost the same as mine. A movie can also be found by its original title, but the matches show only the English one.
+- `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed. If TMDB finds nothing, the app searches again with parts of the title (at most 9 more searches), and offers only titles spelled almost the same as mine. A movie can also be found by its original title, but the matches show only the English one. Titles TMDB marks as adult are offered like any others.
 - `REQ-TITLE-2` **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
 - `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one, even if there is only one match**. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches.
 - `REQ-TITLE-4` The chosen movie's **official title, year and genre** are saved. For genre, all the genres TMDB gives are saved, e.g. “Crime, Drama, Thriller”.
@@ -1124,6 +1124,7 @@ These become the tests. How to read them:
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
 - **Better guessing of movie titles.** In v1, the app finds a misspelled title only by leaving out a word or searching for the beginning of its longest word (3.2), so it misses some, e.g. “Wiplash” for “Whiplash”. Later: whenever a person could guess which movie I mean, despite wrong letters or missing small words, the app finds it too, as Google does.
+- **Hiding some items.** Keep certain items on my list, e.g. adult titles, but hide them when I share the list with someone. Maybe later.
 
 ## 6. Constraints
 
