@@ -141,6 +141,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
   **Changes other than typing** (moving, marking done, moving back, deleting) work the same way. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
 - `REQ-EDIT-7` **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead". Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
+- `REQ-EDIT-8` The Edit form closes when I press Enter in a field (in Notes, Enter starts a new line), click outside the card, or click Close. What I typed is saved, as always. If the app refuses what I typed or asks me to correct it, the form stays open.
 
 ### 3.8 Chatting with Claude
 
@@ -934,6 +935,12 @@ These become the tests. How to read them:
 - **Given** I changed Heat's genre from "Crime" to "Drama" and pressed Tab, so the cursor is in the next field
 - **When** I press Cmd+Z without typing anything
 - **Then** Heat's genre is "Crime" again
+
+**EDIT-35: The Edit form closes when I'm finished** *(slice 2)* · covers `REQ-EDIT-8`
+
+- **Given** I clicked Edit on "RoboCop"
+- **When** I change the title to "Helsig" and press Enter
+- **Then** the title is saved, and the card is back to its normal size, without the form
 
 ### DATA: saving and backup (section 6)
 
