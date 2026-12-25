@@ -1166,6 +1166,7 @@ These become the tests. How to read them:
 - **Remembering the position of done items.** Undo right after marking done puts an item back exactly where it was, but moving it back from Done puts it at the bottom (3.3). Fine for now; revisit if it gets annoying.
 - **Restore button in the app.** In v1, restoring a backup uses a command (section 6).
 - **Length.** How long an item is, to help me pick something that fits the time I have: running time for a movie; seasons, episodes per season and episode length for a TV show. Movies and TV shows could get it from TMDB; I could type it for anything, and change it any time.
+- **Main actors and director.** Show a movie’s main actors and its director on its card (TMDB already has them). Some future version.
 - **Help picking what to watch or read.** The app doesn’t pick or suggest for me, and doesn’t show a description of what an item is about. I look at my list and decide myself.
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
