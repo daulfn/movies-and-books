@@ -141,6 +141,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
   **Changes other than typing** (moving, marking done, moving back, deleting) work the same way. If the item itself was moved, marked done, moved back or deleted elsewhere before my tab caught up (a change to another field, such as its note, doesn't count), my change is not saved, my tab shows the latest, and the app says, e.g., "Heat was changed elsewhere. Here's the latest."
 - `REQ-EDIT-7` **Undo after a change elsewhere.** If the field I edited was changed in another tab or through Claude since my edit, Undo in the browser changes nothing and says why: "Can't undo your edit to Heat: Claude changed it since." If only other fields of the item changed, Undo works as usual. Pressing Undo again shows the same message; it never moves on to another item by itself. If I have an earlier edit that can be undone, the message has a button for it: "Undo my earlier edit to Dune instead". Undoing an add, delete, move, marking done or moving back works the same way: if the item was changed elsewhere since, in any field, Undo changes nothing and says why, e.g. "Can't undo adding Heat: Claude changed it since."
+- `REQ-EDIT-8` The Edit form closes when I press Enter in a field (in Notes, Enter starts a new line), click outside the card, or click Close. What I typed is saved, as always. If the app refuses what I typed or asks me to correct it, the form stays open.
 
 ### 3.8 Chatting with Claude
 
@@ -935,6 +936,12 @@ These become the tests. How to read them:
 - **When** I press Cmd+Z without typing anything
 - **Then** Heat's genre is "Crime" again
 
+**EDIT-35: The Edit form closes when I'm finished** *(slice 2)* · covers `REQ-EDIT-8`
+
+- **Given** I clicked Edit on "RoboCop"
+- **When** I change the title to "Helsig" and press Enter
+- **Then** the title is saved, and the card is back to its normal size, without the form
+
 ### DATA: saving and backup (section 6)
 
 **DATA-1: Survives a restart** *(slice 1a)* · covers `CON-3`
@@ -1166,6 +1173,7 @@ These become the tests. How to read them:
 - **Remembering the position of done items.** Undo right after marking done puts an item back exactly where it was, but moving it back from Done puts it at the bottom (3.3). Fine for now; revisit if it gets annoying.
 - **Restore button in the app.** In v1, restoring a backup uses a command (section 6).
 - **Length.** How long an item is, to help me pick something that fits the time I have: running time for a movie; seasons, episodes per season and episode length for a TV show. Movies and TV shows could get it from TMDB; I could type it for anything, and change it any time.
+- **Main actors and director.** Show a movie’s main actors and its director on its card (TMDB already has them). Some future version.
 - **Help picking what to watch or read.** The app doesn’t pick or suggest for me, and doesn’t show a description of what an item is about. I look at my list and decide myself.
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
