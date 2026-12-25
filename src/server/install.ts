@@ -12,8 +12,8 @@ const run = promisify(execFile);
 const PROJECT_FOLDER = resolve(import.meta.dirname, "../..");
 const LABEL = "com.movies-and-books-ideas";
 
-/** How long to wait for the app to start or stop. */
-const PATIENCE = 20_000;
+/** How long to wait for the app to start or stop. macOS itself ends it after 20 seconds, if it's still busy. */
+const PATIENCE = 30_000;
 
 export class CantDo extends Error {}
 
@@ -99,7 +99,11 @@ export async function start(mac: Mac) {
 /** Stops the app until I start it, or log in again. */
 export async function stop(mac: Mac) {
   // This fails when it isn't running, which is fine.
-  await mac.launchctl("bootout", `${userSession()}/${LABEL}`).catch(() => undefined);
+  const service = `${userSession()}/${LABEL}`;
+  await mac.launchctl("bootout", service).catch(() => undefined);
+  // The app stops answering before it has ended, and macOS can't start it again until then.
+  const hasEnded = () => mac.launchctl("print", service).then(() => false, () => true);
+  if (!(await waitUntil(hasEnded))) throw new CantDo("The app is taking too long to stop. Try again in a minute.");
   if (!(await waitUntil(async () => !(await mac.isAppRunning())))) {
     throw new CantDo("The app is still running in another window. Press Ctrl+C there, then run this again.");
   }

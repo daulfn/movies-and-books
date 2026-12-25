@@ -315,7 +315,10 @@ test("DATA-11: Other websites can't change my list", async () => {
 
 // --- Starting at login ---
 
-/** A pretend Mac: starts and stops the installed app just as the login item says, on another port. */
+/**
+ * A pretend Mac: starts and stops the installed app just as the login item says, on another port.
+ * Like the real one, it doesn't wait for the app to end, and until it's done with it, can't start it again.
+ */
 function pretendMac(port: number) {
   const home = mkdtempSync(join(tmpdir(), "movies-and-books-home-"));
   mkdirSync(join(home, "Library", "CloudStorage", "GoogleDrive-me", "My Drive"), { recursive: true });
@@ -325,12 +328,15 @@ function pretendMac(port: number) {
     async launchctl(action, _session, loginItem) {
       if (action === "bootout") {
         if (!program) throw new Error("not running");
-        const stopped = new Promise((done) => program!.once("exit", done));
+        program.once("exit", () => setTimeout(() => (program = null), 500));
         program.kill("SIGTERM");
-        await stopped;
-        program = null;
         return;
       }
+      if (action === "print") {
+        if (!program) throw new Error("Could not find service");
+        return;
+      }
+      if (program) throw new Error("Bootstrap failed: 5: Input/output error");
       const plist = readFileSync(loginItem!, "utf8");
       expect(plist).toMatch(/<key>RunAtLoad<\/key>\s*<true\/>/);
       const commandText = /<key>ProgramArguments<\/key>\s*<array>(.*?)<\/array>/s.exec(plist)![1]!;
@@ -387,6 +393,19 @@ test("DATA-13: The app starts on its own", async () => {
   await uninstall(mac);
   expect(existsSync(loginItem)).toBe(false);
   expect(titlesIn(defaultDatabaseFile(mac.home))).toEqual(["A", "B", "C"]);
+  rmSync(mac.home, { recursive: true, force: true });
+}, 60_000);
+
+// Covers CON-1
+test("updating the app while it's running starts the new version", async () => {
+  const mac = pretendMac(await freePort());
+  await install(mac);
+  const leftover = join(installedPlaces(mac.home).app, "from the old version");
+  writeFileSync(leftover, "");
+  await install(mac);
+  expect(await mac.isAppRunning()).toBe(true);
+  expect(existsSync(leftover)).toBe(false);
+  await uninstall(mac);
   rmSync(mac.home, { recursive: true, force: true });
 }, 60_000);
 
