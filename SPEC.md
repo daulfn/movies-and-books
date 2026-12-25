@@ -1176,6 +1176,7 @@ These become the tests. How to read them:
 - **Main actors and director.** Show a movie’s main actors and its director on its card (TMDB already has them). Some future version.
 - **Help picking what to watch or read.** The app doesn’t pick or suggest for me, and doesn’t show a description of what an item is about. I look at my list and decide myself.
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
+- **Posters in the chat.** Claude shows a movie's details as text. Posters show only in the browser. Maybe later.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
 - **Better guessing of movie titles.** In v1, the app finds a misspelled title only by leaving out a word or searching for the beginning of its longest word (3.2), so it misses some, e.g. “Wiplash” for “Whiplash”. Later: whenever a person could guess which movie I mean, despite wrong letters or missing small words, the app finds it too, as Google does.
 - **Hiding some items.** Keep certain items on my list, e.g. adult titles, but hide them when I share the list with someone. Maybe later.
