@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { shown } from "../shared/rules.ts";
 import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
@@ -38,6 +38,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
     id: item.id,
     disabled: isDone,
   });
+  const editButton = useRef<HTMLButtonElement>(null);
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
@@ -158,6 +159,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           )}
           <button
             type="button"
+            ref={editButton}
             aria-expanded={open === "edit"}
             onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
           >
@@ -169,7 +171,16 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
         </div>
       )}
       {open === "edit" ? (
-        <EditPanel item={item} isDone={isDone} changes={changes} />
+        <EditPanel
+          item={item}
+          isDone={isDone}
+          changes={changes}
+          onFinished={(byEnter) => {
+            setOpen("nothing");
+            // So that the keyboard carries on from here.
+            if (byEnter) editButton.current?.focus();
+          }}
+        />
       ) : (
         unsaved
           .filter(({ itemId }) => itemId === item.id)

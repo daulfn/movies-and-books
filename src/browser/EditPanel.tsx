@@ -1,21 +1,26 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type EditableField, type Item, TYPES } from "../shared/types.ts";
-import { type Changes, fieldVersion } from "./changes.ts";
+import { type Changes, fieldVersion, type Result } from "./changes.ts";
 import { useTyping } from "./Typing.tsx";
 import { FIELD_WORDS, UnsavedBox } from "./UnsavedBox.tsx";
+import { useFinishing } from "./useFinishing.ts";
 import { LookUpAgain } from "./WhereToWatch.tsx";
 
 interface Props {
   item: Item;
   isDone: boolean;
   changes: Changes;
+  /** I'm finished, and everything is saved. */
+  onFinished(byEnter: boolean): void;
 }
 
 /** Every field I fill in. Each saves by itself when I leave it. */
-export function EditPanel({ item, isDone, changes }: Props) {
-  const shared = { item, changes };
+export function EditPanel({ item, isDone, changes, onFinished }: Props) {
+  const form = useRef<HTMLDivElement>(null);
+  const finishing = useFinishing(form, onFinished);
+  const shared = { item, changes, ...finishing };
   return (
-    <div className="panel">
+    <div className="panel" ref={form}>
       <TextField {...shared} field="title" label="Title" wide />
       <ChoiceField {...shared} field="type" label="Type" choices={TYPES} />
       <TextField {...shared} field="recommender" label="Recommended by" />
@@ -46,6 +51,8 @@ interface FieldProps {
   field: EditableField;
   label: string;
   changes: Changes;
+  track(field: string, edit: Promise<Result>): void;
+  finishByEnter(leave: () => void): void;
 }
 
 const WONT_BE_SAVED = "won't be saved. Copy it now if you want to keep it.";
@@ -56,7 +63,9 @@ interface TextFieldProps extends FieldProps {
   placeholder?: string;
 }
 
-function TextField({ item, field, label, changes, wide, multiline, placeholder }: TextFieldProps) {
+function TextField({
+  item, field, label, changes, track, finishByEnter, wide, multiline, placeholder,
+}: TextFieldProps) {
   const saved = String(item[field] ?? "");
   const latestVersion = fieldVersion(item, field);
   const { isDeleted, start, stop, unsaved, keepUnsaved } = useTyping();
@@ -92,9 +101,10 @@ function TextField({ item, field, label, changes, wide, multiline, placeholder }
     setTyped((current) => ({ text, version: current?.version ?? latestVersion }));
   }
 
-  async function leave() {
-    if (typed === null) return;
+  async function leave(): Promise<Result> {
+    if (typed === null) return "saved";
     const { text } = typed;
+    let outcome: Result = "saved";
     let version = typed.version;
     if (text !== saved || isGone) {
       const before = saving.current;
@@ -110,16 +120,18 @@ function TextField({ item, field, label, changes, wide, multiline, placeholder }
         saving.current = null;
         setIsSaving(false);
       }
-      if (result === "failed") return;
+      if (result === "failed") return result;
       if (result === "changed elsewhere") keepUnsaved(item, field, text);
       // After a No to a year in the future, the cursor goes back so I can correct it.
       if (result === "not made" && field === "year") setTimeout(() => input.current?.focus());
       version = latest;
+      outcome = result;
     }
     // Keep anything I've typed since.
     const isFinished = input.current === null || input.current.value === text;
     setTyped((current) => (current === null || current.text === text ? null : { ...current, version }));
     if (isFinished) stop(item, field);
+    return outcome;
   }
 
   const common = {
@@ -127,7 +139,7 @@ function TextField({ item, field, label, changes, wide, multiline, placeholder }
     placeholder,
     value: typed?.text ?? saved,
     onChange: (event: { target: { value: string } }) => type(event.target.value),
-    onBlur: () => void leave(),
+    onBlur: () => track(field, leave()),
   };
   return (
     <div className={wide ? "field wide" : "field"}>
@@ -140,7 +152,8 @@ function TextField({ item, field, label, changes, wide, multiline, placeholder }
             autoComplete="off"
             {...common}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+              const input = event.currentTarget;
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) finishByEnter(() => input.blur());
             }}
           />
         )}
@@ -161,13 +174,22 @@ function TextField({ item, field, label, changes, wide, multiline, placeholder }
   );
 }
 
-function ChoiceField({ item, field, label, changes, choices }: FieldProps & { choices: readonly string[] }) {
+interface ChoiceFieldProps extends FieldProps {
+  choices: readonly string[];
+}
+
+function ChoiceField({ item, field, label, changes, track, finishByEnter, choices }: ChoiceFieldProps) {
+  const choose = async (choice: string) =>
+    (await changes.edit(item, field, choice, fieldVersion(item, field))).result;
   return (
     <label>
       {label}
       <select
         value={String(item[field])}
-        onChange={(event) => void changes.edit(item, field, event.target.value, fieldVersion(item, field))}
+        onChange={(event) => track(field, choose(event.target.value))}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") finishByEnter(() => undefined);
+        }}
       >
         {choices.map((choice) => (
           <option key={choice}>{choice}</option>
