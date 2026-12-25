@@ -1,0 +1,550 @@
+import { waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
+import {
+  app, card, claude, claudeChanges, claudeSees, click, clock, DONE, drive, edit, expectTitles, given, givenChecked,
+  givenMatched, openTab, places, read, settled, tmdb, TO_WATCH_READ, whereToWatch,
+} from "./harness.tsx";
+import { CASINO, HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
+
+// These test the actions Claude uses. What Claude says is checked by hand (SPEC.md, section 7).
+
+const givenBooks = (...titles: string[]) =>
+  titles.map((title) => given({ title, type: "Book", recommender: "Anna" }));
+
+const FUTURE_YEAR = "This year is in the future. Are you sure?";
+const WHO = "Who recommended this?";
+
+const questions = (ask: { question: string }[] = []) => ask.map(({ question }) => question);
+
+// Covers REQ-CHAT-1, REQ-TITLE-17
+test("CHAT-1: Add with an ambiguous title", async () => {
+  tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
+  givenBooks("A");
+  const added = await claude("add_item", { title: "Little Women", recommender: "Anna" });
+  expect(added.matches).toEqual([
+    { match: "movie/331482", title: "Little Women (2019)" }, { match: "movie/9587", title: "Little Women (1994)" },
+  ]);
+  expect(added.ask).toHaveLength(1);
+  const picked = await claude("pick_match", {
+    id: added.item!.id, version: added.item!.version, match: "movie/9587", partOf: added.change,
+  });
+  expect(picked.ask).toBeUndefined();
+  expect(picked.item).toMatchObject({ title: "Little Women", year: "1994", recommender: "Anna", list: TO_WATCH_READ });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "Little Women"]);
+
+  // Adding it and picking the match are one change.
+  await claude("undo", { change: added.change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A"]);
+});
+
+// Covers REQ-CHAT-2, REQ-ORDER-1
+test("CHAT-2: What's next", async () => {
+  givenBooks("A", "B", "C");
+  expect((await claude("see_list", { list: TO_WATCH_READ })).items![0]).toMatchObject({ title: "A", place: 1 });
+});
+
+// Covers REQ-CHAT-3
+test("CHAT-3: Mark done", async () => {
+  givenBooks("A");
+  const answer = await claudeChanges("mark_done", "A", { rating: 4 });
+  expect(answer.item).toMatchObject({ list: DONE, rating: 4 });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual([]);
+  expect(await claudeSees(DONE)).toEqual(["A"]);
+});
+
+// Covers REQ-CHAT-5
+test("CHAT-4: Reorder", async () => {
+  givenBooks("A", "B", "C");
+  await claudeChanges("move_item", "C", { to: "top" });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["C", "A", "B"]);
+  await claudeChanges("move_item", "C", { to: "below", otherId: (await read("A")).id });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "C", "B"]);
+  await claudeChanges("move_item", "B", { to: "above", otherId: (await read("C")).id });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B", "C"]);
+  await claudeChanges("move_item", "A", { to: "bottom" });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["B", "C", "A"]);
+});
+
+// Covers REQ-CHAT-9, REQ-CHAT-12
+test("CHAT-5: Delete through Claude happens at once", async () => {
+  givenBooks("C");
+  const answer = await claudeChanges("delete_item", "C");
+  expect(answer).toEqual({ saved: true, change: expect.any(Number) });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual([]);
+});
+
+// Covers REQ-CHAT-10
+test("CHAT-6: Undo a reorder through Claude", async () => {
+  givenBooks("A", "B", "C");
+  const { change } = await claudeChanges("move_item", "C", { to: "top" });
+  expect((await claude("undo", { change })).tell).toEqual(["Undid: moved C"]);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B", "C"]);
+});
+
+// Covers REQ-CHAT-10
+test("CHAT-7: Undelete through Claude", async () => {
+  givenBooks("A", "B", "C");
+  const { change } = await claudeChanges("delete_item", "B");
+  await claude("undo", { change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B", "C"]);
+});
+
+// Covers REQ-EDIT-6
+test("CHAT-9: Browser shows Claude's changes", async () => {
+  givenBooks("A", "B");
+  await openTab();
+  await claude("add_item", { title: "Past Lives" });
+  await waitFor(() => expect(card("Past Lives")).toBeDefined(), { timeout: 5_000 });
+  await expectTitles(TO_WATCH_READ, ["A", "B", "Past Lives"]);
+});
+
+// Covers REQ-CHAT-12
+test("CHAT-10: Works with no tab open", async () => {
+  await claude("add_item", { title: "Past Lives" });
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
+});
+
+// Covers REQ-CHAT-12
+test("CHAT-11: Claude's undo ends with the conversation", async () => {
+  givenBooks("A", "B");
+  const { change } = await claudeChanges("delete_item", "B");
+  // A new chat can read everything again, but never gets the number.
+  for (const list of [TO_WATCH_READ, DONE]) {
+    expect(JSON.stringify(await claude("see_list", { list }))).not.toContain(String(change));
+  }
+  const answer = await claude("undo", { change: 57 });
+  expect(answer.saved).toBe(false);
+  expect(answer.tell![0]).toContain("earlier chat");
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A"]);
+});
+
+// Covers REQ-CHAT-10
+test("CHAT-12: Redo through Claude", async () => {
+  givenBooks("A", "B", "C");
+  const { change } = await claudeChanges("delete_item", "B");
+  await claude("undo", { change });
+  expect((await claude("redo", { change })).tell).toEqual(["Redid: deleted B"]);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "C"]);
+  // And back again, with the same number.
+  await claude("undo", { change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B", "C"]);
+});
+
+// Covers REQ-CHAT-12
+test("CHAT-13: Claude sees browser changes", async () => {
+  givenBooks("A", "B", "C");
+  await openTab();
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B", "C"]);
+  await click("B", "Delete");
+  await settled();
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "C"]);
+});
+
+// Covers REQ-CHAT-12
+test("CHAT-14: Claude won't undo over a browser change", async () => {
+  givenBooks("A", "B", "C");
+  const tab = await openTab();
+  const { change } = await claudeChanges("move_item", "C", { to: "top" });
+  await tab.catchUp();
+  await click("C", "Delete");
+  await settled();
+  const answer = await claude("undo", { change });
+  expect(answer).toEqual({ saved: false, tell: ["Can't undo moving C: it was changed in the browser since."] });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "B"]);
+});
+
+// Covers REQ-CHAT-12, REQ-ADD-2
+test("CHAT-15: Duplicate check uses the latest list", async () => {
+  tmdb.entries = [CASINO];
+  await claude("see_list", { list: TO_WATCH_READ });
+  given({ title: "Past Lives", type: "Book", recommender: "Anna" });
+  const book = await claude("add_item", { title: "past lives", type: "Book", recommender: "Anna" });
+  expect(questions(book.ask)).toEqual(["“Past Lives” is already on To watch / read. Do you still want to add it?"]);
+  // No: it's taken back.
+  await claude("undo", { change: book.change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Past Lives"]);
+
+  // For a movie, it comes after the title check.
+  await givenMatched(CASINO);
+  const movie = await claude("add_item", { title: "Casino" });
+  expect(questions(movie.ask)).toEqual(["Which one do you mean?"]);
+  const { id, version } = movie.item!;
+  const picked = await claude("pick_match", { id, version, match: "movie/524", partOf: movie.change });
+  expect(questions(picked.ask)).toEqual(["“Casino” is already on To watch / read. Do you still want to add it?", WHO]);
+});
+
+// Covers REQ-CHAT-1, REQ-NUDGE-1
+test("CHAT-16: The nudge through Claude", async () => {
+  const added = await claude("add_item", { title: "Piranesi", type: "Book" });
+  expect(questions(added.ask)).toEqual([WHO]);
+  expect(added.item!.recommender).toBeUndefined();
+  const done = await claudeChanges("mark_done", "Piranesi");
+  expect(questions(done.ask)).toEqual([WHO]);
+  const { id, version } = done.item!;
+  const answered = await claude("edit_item", { id, version, field: "recommender", value: "Anna", partOf: done.change });
+  expect(answered).toMatchObject({ change: done.change, item: { list: DONE, recommender: "Anna" } });
+
+  // The answer is part of marking it done, so they're undone together (REQ-NUDGE-2).
+  await claude("undo", { change: done.change });
+  expect((await claude("see_item", { id })).item).not.toHaveProperty("recommender");
+  expect(questions((await claudeChanges("mark_done", "Piranesi")).ask)).toEqual([WHO]);
+});
+
+// Covers REQ-CHAT-8
+test("CHAT-17: Check a title again through Claude", async () => {
+  const id = await givenChecked("Hete");
+  expect((await claude("see_item", { id })).item!.label).toBe("can't find in TMDB");
+  tmdb.entries = [{ ...HEAT, originalTitle: "Hete" }];
+  const checked = await claude("check_title", { id });
+  expect(checked.matches).toEqual([{ match: "movie/949", title: "Heat (1995)" }]);
+  const picked = await claude("pick_match", { id, version: checked.item!.version, match: "movie/949" });
+  expect(picked.item).toMatchObject({ title: "Heat", year: "1995" });
+  expect(picked.item!.label).toBeUndefined();
+  await claude("undo", { change: picked.change });
+  expect((await claude("see_item", { id })).item!.title).toBe("Hete");
+});
+
+// Covers REQ-CHAT-4
+test("CHAT-18: Move back through Claude", async () => {
+  givenBooks("A", "C");
+  given({ title: "B", type: "Book", recommender: "Anna" }, DONE);
+  await claudeChanges("move_back", "B");
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A", "C", "B"]);
+});
+
+// Covers REQ-CHAT-6
+test("CHAT-19: Where to watch through Claude", async () => {
+  clock.now = new Date("2026-12-01T12:00:00Z");
+  const id = await givenMatched(HEAT);
+  clock.now = new Date("2026-12-18T12:00:00Z");
+  tmdb.entries = [{ ...HEAT, services: { GB: { flatrate: ["BBC iPlayer"] }, FR: { flatrate: ["Canal+"] } } }];
+  await openTab();
+  const answer = await claude("where_to_watch", { id });
+  expect(answer.whereToWatch).toEqual([
+    { country: "United Kingdom", services: ["BBC iPlayer"], checked: "18 December 2026" },
+    { country: "Spain", services: "not found", checked: "18 December 2026" },
+    { country: "Bulgaria", services: "not found", checked: "18 December 2026" },
+  ]);
+  expect(answer.credit).toContain("JustWatch");
+  await waitFor(() => expect(whereToWatch("Heat", "United Kingdom")).toContain("BBC iPlayer"), { timeout: 5_000 });
+  expect(whereToWatch("Heat", "United Kingdom")).toContain("18 December 2026");
+
+  const france = await claude("where_to_watch", { id, country: "FR" });
+  expect(france.whereToWatch).toEqual([{ country: "France", services: ["Canal+"], checked: "18 December 2026" }]);
+  await waitFor(() => expect(whereToWatch("Heat", "France")).toContain("Canal+"), { timeout: 5_000 });
+});
+
+// Covers REQ-CHAT-7
+test("CHAT-20: Edit through Claude", async () => {
+  givenBooks("Heat");
+  const answer = await claudeChanges("edit_item", "Heat", { field: "notes", value: "Anna's favourite" });
+  expect(answer.item!.notes).toBe("Anna's favourite");
+});
+
+// Covers REQ-ADD-2
+test("CHAT-21: Not answering Claude's questions", async () => {
+  tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
+  await claude("add_item", { title: "Little Women" });
+  await openTab();
+  expect(card("Little Women")).toContain("pick a match");
+});
+
+// --- Agreed with Daniela on 25 December 2026. The exact text for SPEC.md is waiting for her yes. ---
+
+// Covers REQ-CHAT-12
+test("CHAT-22: Claude won't undo a move after I changed the item", async () => {
+  givenBooks("A", "Heat");
+  await openTab();
+  const { change } = await claudeChanges("move_item", "Heat", { to: "top" });
+  await edit("Heat", "Notes", "Loud");
+  await settled();
+  expect((await claude("undo", { change })).tell).toEqual(["Can't undo moving Heat: it was changed in the browser since."]);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Heat", "A"]);
+});
+
+// Covers REQ-CHAT-8
+test("CHAT-23: Checking a matched movie again, without picking", async () => {
+  const id = await givenMatched(HEAT);
+  const expectStillMatched = async () => {
+    const { item } = await claude("see_item", { id });
+    expect(item).toMatchObject({ title: "Heat", year: "1995", genre: "Crime, Drama, Thriller" });
+    expect(item).not.toHaveProperty("label");
+  };
+  expect((await claude("check_title", { id })).matches).toHaveLength(1);
+  await expectStillMatched();
+  tmdb.entries = [];
+  expect((await claude("check_title", { id })).tell![0]).toContain("keeps its match");
+  await expectStillMatched();
+  // "None of these" is no pick either.
+  const { version } = await read("Heat");
+  expect((await claude("pick_match", { id, version, match: "none" })).saved).toBe(false);
+  await expectStillMatched();
+  tmdb.state = "unreachable";
+  await claude("check_title", { id });
+  await expectStillMatched();
+});
+
+// Covers REQ-ADD-2, CON-10
+test("CHAT-24: Not answering about a future year", async () => {
+  const added = await claude("add_item", { title: "Dune: Part Four", type: "Book", year: "2030", recommender: "Anna" });
+  expect(questions(added.ask)).toEqual([FUTURE_YEAR]);
+  expect(added.item).not.toHaveProperty("year");
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Dune: Part Four"]);
+
+  // Yes: the year is part of adding it.
+  const { id, version } = added.item!;
+  const answered = await claude("edit_item", {
+    id, version, field: "year", value: "2030", confirmed: ["future year"], partOf: added.change,
+  });
+  expect(answered).toMatchObject({ change: added.change, item: { year: "2030" } });
+});
+
+// Covers REQ-CHAT-13 (warnings)
+test("CHAT-25: The TMDB key doesn't work", async () => {
+  const id = await givenMatched(HEAT);
+  tmdb.key = "another key";
+  await app.restart();
+  const answer = await claude("where_to_watch", { id });
+  expect(answer.tell!.join(" ")).toContain("npm run save-tmdb-key");
+  expect(JSON.stringify(await claude("see_list", { list: TO_WATCH_READ }))).not.toContain("save-tmdb-key");
+});
+
+// Covers REQ-CHAT-13 (warnings), CON-7
+test("Claude gets the backup warning, and nothing when the backup worked", async () => {
+  await claude("see_list", { list: DONE });
+  await app.backups.finished();
+  expect(await claude("see_list", { list: DONE })).not.toHaveProperty("backupWarning");
+  drive.folder = null;
+  clock.now = new Date("2026-12-19T12:00:00Z");
+  await claude("see_list", { list: DONE });
+  await app.backups.finished();
+  expect((await claude("see_list", { list: DONE })).backupWarning).toBe(
+    "Backed up on this laptop only: Google Drive isn't available.",
+  );
+  expect(places.googleDrive()).toBeNull();
+});
+
+// --- The same rules as in the browser (REQ-CHAT-12) ---
+
+// Covers REQ-CHAT-12, REQ-EDIT-6
+test("Claude can't replace what I changed since it read the item", async () => {
+  givenBooks("Heat");
+  const seen = await read("Heat");
+  await openTab();
+  await edit("Heat", "Notes", "Mine");
+  await settled();
+  const refused = await claude("edit_item", { ...seen, field: "notes", value: "Claude's" });
+  expect(refused).toMatchObject({ saved: false, item: { notes: "Mine" } });
+  // Another field is fine, and the answer brings the latest version.
+  const saved = await claude("edit_item", { ...seen, field: "genre", value: "Crime" });
+  expect(saved.item).toMatchObject({ notes: "Mine", genre: "Crime" });
+  await claude("edit_item", { id: seen.id, version: saved.item!.version, field: "notes", value: "Mine, and Claude's" });
+  expect((await claude("see_item", { id: seen.id })).item!.notes).toBe("Mine, and Claude's");
+});
+
+// Covers REQ-CHAT-12, REQ-EDIT-6
+test("an item I deleted since can't be changed", async () => {
+  givenBooks("Heat");
+  const seen = await read("Heat");
+  await openTab();
+  await click("Heat", "Delete");
+  await settled();
+  const answer = await claude("mark_done", seen);
+  expect(answer.saved).toBe(false);
+  expect(answer.tell![0]).toContain("isn't on the list any more");
+});
+
+// Covers REQ-ADD-3, REQ-EDIT-3
+test("renaming to a duplicate through Claude asks first, and only a yes changes it", async () => {
+  givenBooks("Piranesi", "Piranesy");
+  const seen = await read("Piranesy");
+  const rename = { ...seen, field: "title", value: "Piranesi" };
+  const asked = await claude("edit_item", rename);
+  expect(asked.saved).toBe(false);
+  expect(questions(asked.ask)).toEqual(["“Piranesi” is already on To watch / read. Do you still want to change it?"]);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Piranesi", "Piranesy"]);
+  await claude("edit_item", { ...rename, confirmed: ["duplicate"] });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Piranesi", "Piranesi"]);
+});
+
+// Covers REQ-ADD-3, REQ-EDIT-3, REQ-TITLE-12
+test("renaming a movie to a duplicate that TMDB doesn't know asks too", async () => {
+  await givenChecked("Home film");
+  await givenChecked("Home movie");
+  const asked = await claudeChanges("edit_item", "Home movie", { field: "title", value: "Home film" });
+  expect(asked.saved).toBe(false);
+  expect(questions(asked.ask)).toEqual(["“Home film” is already on To watch / read. Do you still want to change it?"]);
+  // Not answered, so it isn't changed.
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Home film", "Home movie"]);
+  const { id, version } = asked.item!;
+  const changed = await claude("edit_item", { id, version, field: "title", value: "Home film", confirmed: ["duplicate"] });
+  expect(changed.ask).toBeUndefined();
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Home film", "Home film"]);
+  await claude("undo", { change: changed.change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Home film", "Home movie"]);
+});
+
+// Covers REQ-ADD-3, REQ-EDIT-3, REQ-TITLE-12
+test("renaming a movie to a duplicate match: not answering takes the new title back", async () => {
+  await givenMatched(CASINO);
+  const id = await givenMatched(HEAT);
+  const renamed = await claudeChanges("edit_item", "Heat", { field: "title", value: "Casin" });
+  expect(renamed).toMatchObject({ saved: true, matches: [{ match: "movie/524" }], item: { label: "pick a match" } });
+  const pick = { id, match: "movie/524", partOf: renamed.change };
+  const asked = await claude("pick_match", { ...pick, version: renamed.item!.version });
+  expect(asked.saved).toBe(false);
+  expect(questions(asked.ask)).toEqual(["“Casino” is already on To watch / read. Do you still want to change it?"]);
+  expect((await claude("see_item", { id })).item).toMatchObject({ title: "Heat", year: "1995" });
+
+  const picked = await claude("pick_match", { ...pick, version: asked.item!.version, confirmed: ["duplicate"] });
+  expect(picked).toMatchObject({ saved: true, change: renamed.change, item: { title: "Casino" } });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Casino", "Casino"]);
+  await claude("undo", { change: renamed.change });
+  expect((await claude("see_item", { id })).item).toMatchObject({ title: "Heat", year: "1995" });
+});
+
+// Covers REQ-TITLE-15
+test("Claude asks before TMDB's year replaces mine", async () => {
+  tmdb.entries = [HEAT];
+  const id = await givenChecked("Heat", { year: "1996", genre: "Cops" });
+  const { version } = await read("Heat");
+  const asked = await claude("pick_match", { id, version, match: "movie/949" });
+  expect(asked.saved).toBe(false);
+  expect(questions(asked.ask)).toEqual(["TMDB has 1995. Do you want to replace your 1996?"]);
+  const kept = await claude("pick_match", { id, version, match: "movie/949", replaceYear: false });
+  expect(kept.item).toMatchObject({ year: "1996", yearFrom: "typed by me", genre: "Cops", tmdbGenre: "Crime, Drama, Thriller" });
+
+  // While adding, the item is saved first, and a yes is part of adding it.
+  const added = await claude("add_item", { title: "Heat", year: "1996", recommender: "Anna" });
+  const picked = await claude("pick_match", { ...added.item, match: "movie/949", partOf: added.change });
+  expect(questions(picked.ask)).toEqual([
+    "TMDB has 1995. Do you want to replace your 1996?", "“Heat” is already on To watch / read. Do you still want to add it?",
+  ]);
+  const replaced = await claude("edit_item", { ...picked.item, field: "year", value: "", partOf: added.change });
+  expect(replaced.item).toMatchObject({ year: "1995", yearFrom: "from TMDB" });
+});
+
+// Covers REQ-TITLE-5, REQ-TITLE-6, REQ-ADD-2
+test("a movie TMDB doesn't know, or can't check, is still added, with the questions in order", async () => {
+  const unknown = await claude("add_item", { title: "Home film" });
+  expect(unknown.item!.label).toBe("can't find in TMDB");
+  expect(unknown.tell![0]).toContain("isn't in TMDB");
+  expect(questions(unknown.ask)).toEqual([WHO]);
+  tmdb.state = "unreachable";
+  const unchecked = await claude("add_item", { title: "home film" });
+  expect(unchecked.item!.label).toBe("not verified, TMDB unreachable");
+  expect(questions(unchecked.ask)).toEqual(["“Home film” is already on To watch / read. Do you still want to add it?", WHO]);
+});
+
+// Covers REQ-TITLE-3
+test("none of the matches is right", async () => {
+  tmdb.entries = [HEAT];
+  given({ title: "Heat", recommender: "Anna" }, DONE);
+  const added = await claude("add_item", { title: "Heat" });
+  expect(questions(added.ifNotPicked)).toEqual(["“Heat” is already on Done. Do you still want to add it?", WHO]);
+  const answer = await claude("pick_match", { ...added.item, match: "none", partOf: added.change });
+  expect(answer.item!.label).toBe("can't find in TMDB");
+  expect(questions(answer.ask)).toEqual(["“Heat” is already on Done. Do you still want to add it?", WHO]);
+});
+
+// Covers REQ-DONE-3, REQ-DONE-4, CON-10
+test("marking done through Claude keeps what's there, unless I give something new", async () => {
+  const [id] = givenBooks("A");
+  await claudeChanges("mark_done", "A", { rating: 4, dateWatchedRead: "in May", wouldRecommend: "Yes" });
+  const back = await claudeChanges("move_back", "A");
+  expect(back.item).not.toHaveProperty("rating");
+  const again = await claudeChanges("mark_done", "A", { rating: 5 });
+  expect(again.item).toMatchObject({ rating: 5, dateWatchedRead: "in May", wouldRecommend: "Yes" });
+
+  // It's already done, so there's nothing to do.
+  const twice = await claude("mark_done", { ...again.item });
+  expect(twice).toMatchObject({ saved: false, tell: ["A is already on Done."] });
+  expect((await claude("see_item", { id })).item!.rating).toBe(5);
+
+  await claudeChanges("move_back", "A");
+  const refused = await claudeChanges("mark_done", "A", { rating: 7 });
+  expect(refused).toMatchObject({ saved: true, tell: ["The rating must be 1 to 5."], item: { rating: 5 } });
+});
+
+// Covers CON-10, REQ-EDIT-4
+test("limits and refusals are passed on to Claude", async () => {
+  givenBooks("Heat");
+  const cut = await claudeChanges("edit_item", "Heat", { field: "genre", value: "x".repeat(101) });
+  expect(cut.tell).toEqual(["Genres can be up to 100 characters. The rest was cut."]);
+  const blank = await claudeChanges("edit_item", "Heat", { field: "title", value: " " });
+  expect(blank).toMatchObject({ saved: false, tell: ["A title is needed."] });
+  await expect(claudeChanges("edit_item", "Heat", { field: "dateAdded", value: "today" })).rejects.toThrow("unknown field");
+});
+
+// Covers REQ-CHAT-10
+test("Claude undoes several changes, newest first, also an add it edited afterwards", async () => {
+  givenBooks("A");
+  const added = await claude("add_item", { title: "Heat", type: "Book", recommender: "Anna" });
+  const edited = await claudeChanges("edit_item", "Heat", { field: "notes", value: "Loud" });
+  const moved = await claudeChanges("move_item", "Heat", { to: "top" });
+
+  // Not the add first: the later changes would be lost.
+  expect((await claude("undo", { change: added.change })).tell![0]).toContain("Undo that one first");
+  for (const { change } of [moved, edited, added]) expect((await claude("undo", { change })).saved).toBe(true);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A"]);
+  for (const { change } of [added, edited, moved]) expect((await claude("redo", { change })).saved).toBe(true);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Heat", "A"]);
+  expect((await claude("redo", { change: moved.change })).tell![0]).toContain("isn't undone");
+});
+
+// Covers CON-8
+test("after a restore, Claude's numbers and versions from before don't count", async () => {
+  givenBooks("A", "B");
+  const seen = await read("A");
+  const { change } = await claudeChanges("delete_item", "B");
+  const { startAfresh } = await import("../server/database.ts");
+  startAfresh(app.database);
+  expect((await claude("undo", { change })).saved).toBe(false);
+  const answer = await claude("delete_item", seen);
+  expect(answer.saved).toBe(false);
+  expect(answer.tell![0]).toContain("backup was restored");
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A"]);
+});
+
+// Covers REQ-TITLE-7, REQ-TITLE-10
+test("using my list through Claude checks waiting movies again", async () => {
+  tmdb.state = "unreachable";
+  const id = await givenChecked("Heat");
+  tmdb.state = "works";
+  tmdb.entries = [HEAT];
+  await claude("see_list", { list: TO_WATCH_READ });
+  await app.checks.finished();
+  expect((await claude("see_item", { id })).item!.label).toBe("pick a match");
+});
+
+// Covers REQ-WATCH-4, REQ-WATCH-5, REQ-TITLE-11
+test("where to watch, when it can't be known", async () => {
+  const unmatched = await givenChecked("Home film");
+  expect(await claude("where_to_watch", { id: unmatched })).toMatchObject({ whereToWatch: "unknown" });
+  const [book] = givenBooks("Piranesi");
+  expect((await claude("where_to_watch", { id: book })).tell![0]).toContain("only for movies");
+
+  const id = await givenMatched(HEAT);
+  await expect(claude("where_to_watch", { id, country: "Atlantis" })).rejects.toThrow("two-letter code");
+  tmdb.state = "unreachable";
+  clock.now = new Date("2026-12-20T12:00:00Z");
+  const old = await claude("where_to_watch", { id });
+  expect(old.tell![0]).toContain("Couldn't refresh where to watch Heat");
+  expect(old.whereToWatch![0]).toMatchObject({ checked: "18 December 2026" });
+});
+
+// Covers REQ-CHAT-2
+test("a long list comes in parts, with long notes cut", async () => {
+  const titles = Array.from({ length: 205 }, (_, index) => `Book ${index + 1}`);
+  givenBooks(...titles);
+  const id = given({ title: "Long", type: "Book", recommender: "Anna", notes: "x".repeat(1_000) });
+  const first = await claude("see_list", { list: TO_WATCH_READ });
+  expect(first.items).toHaveLength(200);
+  expect(first).toMatchObject({ count: 206, more: expect.stringContaining("201") });
+  const rest = await claude("see_list", { list: TO_WATCH_READ, from: 201 });
+  expect(rest.items!.map(({ place }) => place)).toEqual([201, 202, 203, 204, 205, 206]);
+  expect(rest).not.toHaveProperty("more");
+  expect(rest.items!.at(-1)!.notes!.length).toBeLessThan(300);
+  expect((await claude("see_item", { id })).item!.notes).toHaveLength(1_000);
+});

@@ -11,7 +11,10 @@ export type WouldRecommend = "" | "Yes" | "No";
  * A number for each field, and for the item's place (which list it's on, and where).
  * It goes up with each change. A change based on an older number is refused (REQ-EDIT-6).
  */
-export type Versions = Partial<Record<EditableField | "place" | "tmdb", number>>;
+export type Versions = Partial<Record<EditableField | "place" | "tmdb", number>> & {
+  /** What was last changed through Claude, not in the browser. Left out when there's nothing. */
+  byClaude?: (EditableField | "place" | "tmdb")[];
+};
 
 /** Why a movie's title isn't verified. */
 export type Label = "not checked yet" | "pick a match" | "can't find in TMDB" | "not verified, TMDB unreachable";

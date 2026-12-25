@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   cutToLimit, FUTURE_YEAR_QUESTION, hasLimit, isFutureYear, isWholeNumber, limitMessage,
@@ -48,6 +49,7 @@ type Touched = EditableField | "place" | "tmdb";
 
 interface Change {
   id: number;
+  /** Through Claude, it's `claudeTab` instead. */
   tab: string;
   itemId: number;
   kind: Kind;
@@ -61,9 +63,27 @@ export interface From {
   tab?: string;
   /** The version, in that tab, of the field (or place) it changes. Left out: not checked. */
   version?: number;
+  /** For Claude: the list's revision when it read the item. Anything newer isn't replaced (REQ-CHAT-12). */
+  seen?: number;
   /** The tab is closing, so nobody can answer a question. */
   isClosing?: boolean;
 }
+
+/**
+ * Each change through Claude has a number that only its own chat sees, and
+ * counts as a tab of its own. An undo or redo is written down in the same
+ * "tab", so the number stays the same (REQ-CHAT-12).
+ */
+export const claudeTab = (number: number) => `Claude ${number}`;
+const isThroughClaude = (tab: string) => tab.startsWith("Claude ");
+
+/** What happened when Claude undid or redid a change. */
+export type ClaudeUndoOutcome =
+  | { result: "undone" | "blocked"; itemId: number; message: string }
+  /** No such number, e.g. from before a restore. */
+  | { result: "unknown" }
+  /** It's undone already or, for a redo, it isn't undone. */
+  | { result: "already" };
 
 /** A movie whose title is being checked. What TMDB answers only counts while it's still the same. */
 export interface Checking {
@@ -404,7 +424,7 @@ export class MyList {
   /** For what the app does by itself. It shows in every tab, but isn't a change to undo. */
   #saveTmdb(row: Row, tmdb: TmdbDetails) {
     this.#set(row.id, "tmdb", tmdb);
-    this.#countVersions(row.id, ["tmdb"]);
+    this.#countVersions(row.id, ["tmdb"], false);
   }
 
   /** The change that this one belongs to, if it was made to the same item in the same tab. */
@@ -497,19 +517,73 @@ export class MyList {
       const other = earlier.find((change) => change?.tab === tab && this.#canUndo(change));
       return {
         result: "blocked",
-        message: `Can't ${verb} ${DOING[newest.kind](title)}: it was changed in another tab since.`,
+        message: `Can't ${verb} ${DOING[newest.kind](title)}: ${
+          isThroughClaude(this.#changedSince(newest)?.tab ?? "") ? "Claude changed it" : "it was changed in another tab"} since.`,
         instead: other ? { change: other.id, label: insteadLabel(other, isRedo) } : null,
         lists: this.lists(),
       };
     });
   }
 
-  /** Only if the item is still as this change left it. Other fields don't matter for an edit (REQ-EDIT-7). */
-  #canUndo({ id, tab, itemId, kind, touched, after }: Change): boolean {
-    const changedSince = this.#changes("item_id = ? AND id > ? AND tab <> ?", itemId, id, tab);
-    if (changedSince.some((other) => kind !== "edit" || other.touched.some((field) => touched.includes(field)))) {
-      return false;
+  // --- Changes through Claude ---
+
+  /** Hard to guess, so a new chat can't undo an earlier chat's changes (REQ-CHAT-12). */
+  newClaudeNumber(): number {
+    for (;;) {
+      const number = randomInt(10_000_000, 100_000_000);
+      if (!this.changeThroughClaude(number)) return number;
     }
+  }
+
+  /** `id`: of the change itself, or of its latest undo or redo. */
+  changeThroughClaude(number: number): { id: number; itemId: number; isAdding: boolean; isUndone: boolean } | null {
+    const all = this.#changes("tab = ? ORDER BY id", claudeTab(number));
+    const latest = all.at(-1);
+    return latest
+      ? { id: latest.id, itemId: latest.itemId, isAdding: latest.kind === "add", isUndone: all.length % 2 === 0 }
+      : null;
+  }
+
+  undoThroughClaude(number: number, isRedo = false): ClaudeUndoOutcome {
+    return this.#whole(() => {
+      const known = this.changeThroughClaude(number);
+      if (!known) return { result: "unknown" };
+      if (known.isUndone !== isRedo) return { result: "already" };
+      const { itemId } = known;
+      const latest = this.#changeNumbered(known.id)!;
+      if (this.#canUndo(latest)) {
+        this.#undo(latest);
+        return { result: "undone", itemId, message: `${isRedo ? "Redid" : "Undid"}: ${WAS_DONE[latest.kind](titleOf(latest))}` };
+      }
+      const since = this.#changedSince(latest);
+      const why = since && isThroughClaude(since.tab)
+        ? "Claude made a later change to it. Undo that one first. If it was made in another chat, this one can't be undone any more."
+        : "it was changed in the browser since.";
+      const what = DOING[latest.kind](this.#row(itemId)?.title ?? titleOf(latest)).replace(/^your /, "the ");
+      return { result: "blocked", itemId, message: `Can't ${isRedo ? "redo" : "undo"} ${what}: ${why}` };
+    });
+  }
+
+  /**
+   * The latest change made elsewhere since, if it gets in the way of undoing
+   * this one. Other fields don't matter for an edit (REQ-EDIT-7).
+   */
+  #changedSince({ id, tab, itemId, kind, touched }: Change): Change | undefined {
+    const overlaps = (other: Change) => other.touched.some((field) => touched.includes(field));
+    return this.#changes("item_id = ? AND id > ? AND tab <> ? ORDER BY id", itemId, id, tab)
+      .filter((other, _index, later) => {
+        if (!isThroughClaude(tab) || !isThroughClaude(other.tab)) return kind !== "edit" || overlaps(other);
+        // Claude's own changes aren't made elsewhere, unless they'd be lost.
+        const isUndone = later.filter((one) => one.tab === other.tab).length % 2 === 0;
+        return !isUndone && (kind === "add" || overlaps(other));
+      })
+      .at(-1);
+  }
+
+  /** Only if the item is still as this change left it. */
+  #canUndo(change: Change): boolean {
+    if (this.#changedSince(change)) return false;
+    const { itemId, touched, after } = change;
     const now = this.#snapshot(itemId);
     if (!now || !after) return !now && !after;
     return touched.every((field) => {
@@ -575,7 +649,7 @@ export class MyList {
 
   /** Writes down a change that was just made to an item, and gives it its number. */
   #record({ tab = "" }: From, kind: Kind, itemId: number, before: Snapshot | null, touched: Touched[]): number {
-    this.#countVersions(itemId, touched);
+    this.#countVersions(itemId, touched, isThroughClaude(tab));
     const after = this.#snapshot(itemId);
     const { lastInsertRowid } = this.#database
       .prepare("INSERT INTO changes (tab, item_id, kind, touched, before, after) VALUES (?, ?, ?, ?, ?, ?)")
@@ -586,20 +660,22 @@ export class MyList {
   }
 
   /** Makes an edit part of a change that's already written down, so they're undone together. */
-  #addTo({ id, itemId, touched }: Change, added: Touched[]) {
-    this.#countVersions(itemId, added);
+  #addTo({ id, tab, itemId, touched }: Change, added: Touched[]) {
+    this.#countVersions(itemId, added, isThroughClaude(tab));
     this.#database
       .prepare("UPDATE changes SET touched = ?, after = ? WHERE id = ?")
       .run(JSON.stringify([...new Set([...touched, ...added])]), JSON.stringify(this.#snapshot(itemId)), id);
   }
 
-  #countVersions(itemId: number, touched: Touched[]) {
+  #countVersions(itemId: number, touched: Touched[], isByClaude: boolean) {
     this.#database.exec("UPDATE state SET revision = revision + 1");
     const row = this.#row(itemId);
     if (!row) return;
     const { revision } = this.state();
-    const versions: Versions = { ...row.versions };
+    const { byClaude = [], ...versions }: Versions = row.versions;
     for (const field of touched) versions[field] = revision;
+    const stillByClaude = [...byClaude.filter((field) => !touched.includes(field)), ...(isByClaude ? touched : [])];
+    if (stillByClaude.length > 0) (versions as Versions).byClaude = stillByClaude;
     this.#database.prepare("UPDATE items SET versions = ? WHERE id = ?").run(JSON.stringify(versions), itemId);
   }
 
@@ -732,8 +808,9 @@ function insteadLabel(change: Change, isRedo: boolean): string {
   return isRedo ? `Redo my ${what}` : `Undo my earlier ${what}`;
 }
 
-function isOutOfDate({ version }: From, row: Row, field: Touched): boolean {
-  return version !== undefined && version !== (row.versions[field] ?? 0);
+function isOutOfDate({ version, seen }: From, row: Row, field: Touched): boolean {
+  const latest = row.versions[field] ?? 0;
+  return (version !== undefined && version !== latest) || (seen !== undefined && latest > seen);
 }
 
 type Comparable = Pick<Item, "title" | "type" | "tmdb">;

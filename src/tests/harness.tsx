@@ -8,6 +8,8 @@ import { createApi } from "../browser/api.ts";
 import { App } from "../browser/App.tsx";
 import { type RunningApp, startApp } from "../server/app.ts";
 import type { Tmdb } from "../server/tmdb.ts";
+import type { Answer } from "../server/claude.ts";
+import type { ClaudeActionName } from "../shared/claude-actions.ts";
 import type { ListName, NewItem } from "../shared/types.ts";
 import { type Entry, PretendTmdb } from "./pretend-tmdb.ts";
 
@@ -201,6 +203,35 @@ export async function closeTab() {
 export async function reopenTab() {
   await closeTab();
   await openTab();
+}
+
+// --- Claude ---
+
+/** One of Claude's actions, just as the connector passes it on. */
+export async function claude(action: ClaudeActionName, request: object = {}): Promise<Answer> {
+  const response = await fetch(`${running.url}/api/claude/${action}`, { method: "POST", body: JSON.stringify(request) });
+  const answer = (await response.json()) as Answer & { error?: string };
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+
+/** The id and version of an item, as Claude reads them. With several of the same title, the last one. */
+export async function read(title: string): Promise<{ id: number; version: string }> {
+  for (const list of [TO_WATCH_READ, DONE]) {
+    const item = (await claude("see_list", { list })).items!.findLast((one) => one.title === title);
+    if (item) return { id: item.id, version: item.version };
+  }
+  throw new Error(`${title} isn't on the list`);
+}
+
+/** Claude reads the list, and then changes an item on it. */
+export async function claudeChanges(action: ClaudeActionName, title: string, request: object = {}): Promise<Answer> {
+  return claude(action, { ...(await read(title)), ...request });
+}
+
+/** The titles on a list, as Claude sees them. */
+export async function claudeSees(list: ListName): Promise<string[]> {
+  return (await claude("see_list", { list })).items!.map(({ title }) => title);
 }
 
 // --- What I see ---

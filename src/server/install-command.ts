@@ -1,4 +1,4 @@
-import { DEFAULT_PORT } from "./settings.ts";
+import { DEFAULT_PORT } from "../shared/port.ts";
 import { CantDo, install, start, stop, thisMac, uninstall } from "./install.ts";
 
 // `npm run install-app`, `start-app`, `stop-app` and `uninstall-app`.

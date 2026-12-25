@@ -5,11 +5,12 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { defaultDatabaseFile } from "./database.ts";
-import { DEFAULT_PORT } from "./settings.ts";
+import { DEFAULT_PORT } from "../shared/port.ts";
 
 const run = promisify(execFile);
 
 const PROJECT_FOLDER = resolve(import.meta.dirname, "../..");
+const CONNECTOR_FILE = "connector.mjs";
 const LABEL = "com.movies-and-books-ideas";
 
 /** How long to wait for the app to start or stop. macOS itself ends it after 20 seconds, if it's still busy. */
@@ -44,8 +45,11 @@ export function isListening(port: number): Promise<boolean> {
 
 export function installedPlaces(home: string) {
   const data = dirname(defaultDatabaseFile(home));
+  const app = join(data, "App");
   return {
-    app: join(data, "App"),
+    app,
+    /** What the Claude desktop app starts, to reach my list. */
+    connector: join(app, "connector", CONNECTOR_FILE),
     log: join(data, "log.txt"),
     /** macOS starts everything described in this folder when I log in. */
     loginItem: join(home, "Library", "LaunchAgents", `${LABEL}.plist`),
@@ -64,10 +68,8 @@ export async function install(mac: Mac) {
   for (const part of ["src/server", "src/shared", "package.json"]) {
     cpSync(join(PROJECT_FOLDER, part), join(next, part), { recursive: true });
   }
-  const vite = join(PROJECT_FOLDER, "node_modules", "vite", "bin", "vite.js");
-  await run(process.execPath, [vite, "build", "--logLevel", "warn", "--outDir", join(next, "dist"), "--emptyOutDir"], {
-    cwd: PROJECT_FOLDER,
-  });
+  await build(join(next, "dist"));
+  await buildConnector(join(next, "connector"));
 
   // Only now, with the new copy complete, does the old one stop.
   await stop(mac);
@@ -76,6 +78,18 @@ export async function install(mac: Mac) {
   mkdirSync(dirname(loginItem), { recursive: true });
   writeFileSync(loginItem, loginItemFor(join(app, "src", "server", "main.ts"), log));
   await start(mac);
+}
+
+/** Packs the connector for Claude into one file, so it works without node_modules. */
+export async function buildConnector(folder: string): Promise<string> {
+  await build(folder, "--config", "vite.connector.config.ts");
+  return join(folder, CONNECTOR_FILE);
+}
+
+async function build(folder: string, ...options: string[]) {
+  const vite = join(PROJECT_FOLDER, "node_modules", "vite", "bin", "vite.js");
+  const args = [vite, "build", ...options, "--logLevel", "warn", "--outDir", folder, "--emptyOutDir"];
+  await run(process.execPath, args, { cwd: PROJECT_FOLDER });
 }
 
 export async function uninstall(mac: Mac) {

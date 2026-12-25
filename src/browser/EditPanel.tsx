@@ -162,7 +162,9 @@ function TextField({
         <p role="alert" className="changed-elsewhere">
           {isGone
             ? `This item was deleted elsewhere. The text you're typing ${WONT_BE_SAVED}`
-            : `This ${FIELD_WORDS[field]} was just changed in another tab. The text you're typing here ${WONT_BE_SAVED}`}
+            : `${item.versions.byClaude?.includes(field)
+              ? `Claude just changed this ${FIELD_WORDS[field]}.`
+              : `This ${FIELD_WORDS[field]} was just changed in another tab.`} The text you're typing here ${WONT_BE_SAVED}`}
         </p>
       )}
       {unsaved

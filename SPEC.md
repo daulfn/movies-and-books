@@ -122,7 +122,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-WATCH-3` **Any other country on demand:** I pick a country and the app looks it up.
 - `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**, or when I ask Claude where it’s available (3.8), or by itself once it’s more than 6 months old (TMDB’s terms, below). Countries I've asked about on demand are remembered, with their dates. There is one refresh button per movie, and it looks up every country shown again, including the ones I asked about on demand. Refresh also updates the year and genre from TMDB. What I typed stays.
 - `REQ-WATCH-5` If nothing is found for a country, the app says so plainly; it never guesses.
-- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions. The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch, poster) are more than 6 months old, the app looks the movie up again by itself. If TMDB can't be reached then, the old details stay, with their old date and a message that they are more than 6 months old, until it can. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen.
+- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions, except for chatting with Claude: they don't allow use with AI apps, and I accepted that risk (section 8). The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch, poster) are more than 6 months old, the app looks the movie up again by itself. If TMDB can't be reached then, the old details stay, with their old date and a message that they are more than 6 months old, until it can. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen.
 
 ### 3.7 Edit and delete
 
@@ -1176,6 +1176,7 @@ These become the tests. How to read them:
 - **Main actors and director.** Show a movie’s main actors and its director on its card (TMDB already has them). Some future version.
 - **Help picking what to watch or read.** The app doesn’t pick or suggest for me, and doesn’t show a description of what an item is about. I look at my list and decide myself.
 - **Claude’s undo across chats.** In v1, a chat can undo only its own changes (3.8). Fine for now; revisit if it gets annoying.
+- **Posters in the chat.** Claude shows a movie's details as text. Posters show only in the browser. Maybe later.
 - **Refreshing where to watch for every movie at once.** In v1, it’s looked up again one movie at a time, when I click refresh or ask Claude (3.6).
 - **Better guessing of movie titles.** In v1, the app finds a misspelled title only by leaving out a word or searching for the beginning of its longest word (3.2), so it misses some, e.g. “Wiplash” for “Whiplash”. Later: whenever a person could guess which movie I mean, despite wrong letters or missing small words, the app finds it too, as Google does.
 - **Hiding some items.** Keep certain items on my list, e.g. adult titles, but hide them when I share the list with someone. Maybe later.
@@ -1239,7 +1240,7 @@ Nothing left to find out.
 
 4. **Bulgaria coverage.** Decided: good enough. Checked on 19 December 2026: TMDB had the right service for 47 of 48 titles known to be on Netflix or HBO Max in Bulgaria.
 
-5) **TMDB terms of use.** Decided: read. They allow this app, free, for personal non-commercial use, if the app credits TMDB and keeps no TMDB data longer than 6 months. Both are in `REQ-WATCH-6`.
+5) **TMDB terms of use.** Decided: read. They allow this app, free, for personal non-commercial use, if the app credits TMDB and keeps no TMDB data longer than 6 months. Both are in `REQ-WATCH-6`. They don't allow using TMDB with AI apps, which chatting with Claude (slice 3) does. Daniela accepted this risk on 25 December 2026.
 
 6. **Blocking failing merges.** Decided: checked, and GitHub can’t do it on a private repository without a paid plan. No paid plan: the checks still run on every push, and I just don’t merge a change that fails (`CON-9`).
 

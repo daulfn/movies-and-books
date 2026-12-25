@@ -372,7 +372,9 @@ test("DATA-13: The app starts on its own", async () => {
   database.close();
 
   await install(mac);
-  const { app: installed, loginItem } = installedPlaces(mac.home);
+  const { app: installed, connector, loginItem } = installedPlaces(mac.home);
+  // The connector for Claude comes with it. It's tested in connector.test.ts.
+  expect(existsSync(connector)).toBe(true);
   // What runs is the copy, not the project folder.
   expect(readFileSync(loginItem, "utf8")).toContain(`<string>${installed}/src/server/main.ts</string>`);
   expect(readFileSync(loginItem, "utf8")).not.toContain(resolve(import.meta.dirname, "../.."));
