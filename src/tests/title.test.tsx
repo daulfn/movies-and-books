@@ -669,6 +669,8 @@ describe("changing a title or type", () => {
     await edit("Zorblax", "Title", "Heat");
     await waitFor(() => expect(tmdb.waits).toHaveLength(1));
     await edit("Heat", "Title", "Casino");
+    // Only once it's saved: until then, Heat is still the newest title.
+    await waitFor(() => expect(app.database.prepare("SELECT title FROM items").get()).toEqual({ title: "Casino" }));
     tmdb.goOn();
     const matches = await expectMatches("Casino (1995)");
     expect(matches.queryByRole("button", { name: "Heat (1995)" })).toBeNull();
