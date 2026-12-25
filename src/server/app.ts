@@ -3,14 +3,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  type ConfirmableQuestion, EDITABLE_FIELDS, type EditableField, type MatchId, type NewItem, type Outcome,
-  type Place, type Type, TYPES, type Updates,
-} from "../shared/types.ts";
-import { COUNTRIES } from "../shared/countries.ts";
+import type { Outcome, Updates } from "../shared/types.ts";
 import { type BackupPlaces, Backups } from "./backups.ts";
 import { Checks } from "./checks.ts";
+import { ClaudeActions } from "./claude.ts";
 import { freeBytesNextTo, isDiskFull, openDatabase } from "./database.ts";
+import {
+  BadRequest, confirmed, country, editedField, match, newItem, number, numbers, partOf, place, text,
+} from "./input.ts";
 import { type From, isWouldRecommend, MyList } from "./my-list.ts";
 import { Posters } from "./posters.ts";
 import { Stopped, type Tmdb } from "./tmdb.ts";
@@ -55,8 +55,9 @@ export async function startApp({ databaseFile, backupPlaces, port, tmdb, now }: 
   const myList = new MyList(database, now, (poster) => posters.isSaved(poster));
   const backups = new Backups(database, backupPlaces, now);
   const checks = new Checks(myList, tmdb, posters, now);
+  const claude = new ClaudeActions(myList, checks, backups);
   const server = createServer((request, response) => {
-    void respond({ myList, backups, checks, posters, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
+    void respond({ myList, backups, checks, claude, posters, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
   });
   try {
     await new Promise<void>((started, failed) => {
@@ -84,8 +85,6 @@ export async function startApp({ databaseFile, backupPlaces, port, tmdb, now }: 
   };
 }
 
-class BadRequest extends Error {}
-
 /** The tab still shows the list from before a backup was restored. */
 class Restored extends Error {}
 
@@ -93,6 +92,7 @@ interface Program {
   myList: MyList;
   backups: Backups;
   checks: Checks;
+  claude: ClaudeActions;
   posters: Posters;
   freeBytes(): number;
 }
@@ -148,7 +148,10 @@ function updates({ myList, backups, checks }: Program, seen: URLSearchParams): U
   };
 }
 
-function handle({ myList, checks }: Program, request: string, body: Record<string, unknown>) {
+function handle({ myList, checks, claude }: Program, request: string, body: Record<string, unknown>) {
+  const [, claudeAction] = /^POST \/api\/claude\/([a-z_]+)$/.exec(request) ?? [];
+  if (claudeAction) return claude.answer(claudeAction, body);
+
   /** The check goes on by itself, even if the tab closes before asking for the answer. */
   const startCheck = (outcome: Outcome) => {
     if (outcome.result === "saved" && outcome.checkTitle) checks.start(outcome.itemId);
@@ -194,87 +197,6 @@ function handle({ myList, checks }: Program, request: string, body: Record<strin
     default:
       throw new BadRequest(`unknown request: ${request}`);
   }
-}
-
-// --- Checking what the browser sent ---
-
-function text(value: unknown): string {
-  if (typeof value !== "string") throw new BadRequest("expected text");
-  return value;
-}
-
-function number(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new BadRequest("expected a number");
-  return value;
-}
-
-function numbers(value: unknown): number[] {
-  if (!Array.isArray(value)) throw new BadRequest("expected numbers");
-  return value.map(number);
-}
-
-function partOf({ partOf }: Record<string, unknown>): number | undefined {
-  return partOf === undefined ? undefined : number(partOf);
-}
-
-function type(value: unknown): Type {
-  const found = TYPES.find((name) => name === value);
-  if (!found) throw new BadRequest("unknown type");
-  return found;
-}
-
-function place(value: unknown): Place {
-  if (value === "top" || value === "bottom") return value;
-  if (typeof value === "object" && value !== null && "side" in value && "of" in value) {
-    const { side, of } = value;
-    if ((side === "above" || side === "below") && typeof of === "number") return { side, of };
-  }
-  throw new BadRequest("unknown place");
-}
-
-/** Null: none of them. */
-function match(value: unknown): MatchId | null {
-  if (value === null) return null;
-  if (typeof value === "object" && value !== null && "kind" in value && "id" in value) {
-    const { kind, id } = value;
-    if (kind === "movie" || kind === "tv") return { kind, id: number(id) };
-  }
-  throw new BadRequest("unknown match");
-}
-
-function country(value: unknown): string {
-  const found = COUNTRIES.find((code) => code === value);
-  if (!found) throw new BadRequest("unknown country");
-  return found;
-}
-
-function confirmed(body: Record<string, unknown>): ConfirmableQuestion[] {
-  const answers = Array.isArray(body.confirmed) ? body.confirmed : [];
-  return (["duplicate", "future year"] as const).filter((question) => answers.includes(question));
-}
-
-function newItem(value: unknown): NewItem {
-  if (typeof value !== "object" || value === null) throw new BadRequest("expected an item");
-  const fields = value as Record<string, unknown>;
-  const optional = (field: string) => (fields[field] === undefined ? "" : text(fields[field]));
-  return {
-    title: text(fields.title),
-    type: fields.type === undefined ? "Movie" : type(fields.type),
-    year: optional("year"),
-    genre: optional("genre"),
-    recommender: optional("recommender"),
-    link: optional("link"),
-    notes: optional("notes"),
-  };
-}
-
-function editedField(body: Record<string, unknown>): [EditableField, string] {
-  const field = EDITABLE_FIELDS.find((name) => name === body.field);
-  if (!field) throw new BadRequest("unknown field");
-  const value = text(body.value);
-  if (field === "type") type(value);
-  if (field === "wouldRecommend" && !isWouldRecommend(value)) throw new BadRequest("wouldRecommend");
-  return [field, value];
 }
 
 // --- Reading and sending ---

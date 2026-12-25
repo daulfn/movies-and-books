@@ -1,9 +1,8 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { readPort } from "../shared/port.ts";
 import { type BackupPlaces, defaultBackupPlaces } from "./backups.ts";
 import { defaultDatabaseFile } from "./database.ts";
-
-export const DEFAULT_PORT = 5377;
 
 export interface Settings {
   databaseFile: string;
@@ -17,7 +16,7 @@ export interface Settings {
  * another database, the backups go next to it, never to the real Google Drive.
  */
 export function readSettings(env: NodeJS.ProcessEnv = process.env, home = homedir()): Settings {
-  const port = Number(env.MOVIES_AND_BOOKS_PORT ?? DEFAULT_PORT);
+  const port = readPort(env);
   const tryingOut = env.MOVIES_AND_BOOKS_DATABASE;
   if (tryingOut) {
     const backupPlaces = {

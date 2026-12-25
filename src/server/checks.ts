@@ -68,6 +68,12 @@ export class Checks {
     return { result: answer, message, duplicateQuestion: this.#myList.duplicateQuestionAfterCheck(id, partOf, from), lists };
   }
 
+  /** For a movie that's already matched: it keeps its match until I pick another, whatever TMDB finds. */
+  async searchAgain(title: string): Promise<{ result: "matches"; matches: Found[]; isGuess: boolean } | { result: "none" | "unreachable" }> {
+    const answer = await this.#search(title, true);
+    return typeof answer === "object" ? { result: "matches", ...answer } : { result: answer };
+  }
+
   async pick(id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf?: number): Promise<Outcome> {
     if (!match) return this.#myList.pick(id, null, answers, from, partOf);
     try {
@@ -137,17 +143,19 @@ export class Checks {
     return answer;
   }
 
-  async #ask(checking: Checking, fresh: boolean, isAutomatic = false): Promise<Answer> {
-    let answer: Answer;
+  async #search(title: string, fresh: boolean): Promise<Exclude<Answer, "too late">> {
     try {
-      const search = (title: string) => this.#tmdb.search(title, fresh);
-      const found = await findMatches(checking.title, search);
-      answer = found.matches.length > 0 ? found : "none";
+      const found = await findMatches(title, (part) => this.#tmdb.search(part, fresh));
       this.warning = null;
+      return found.matches.length > 0 ? found : "none";
     } catch (error) {
       this.#whyNot(error);
-      answer = "unreachable";
+      return "unreachable";
     }
+  }
+
+  async #ask(checking: Checking, fresh: boolean, isAutomatic = false): Promise<Answer> {
+    const answer = await this.#search(checking.title, fresh);
     const label = typeof answer === "object" ? "matches" : answer;
     return this.#myList.saveCheck(checking, label, isAutomatic) ? answer : "too late";
   }
