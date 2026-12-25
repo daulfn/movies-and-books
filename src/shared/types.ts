@@ -46,6 +46,12 @@ export interface TmdbDetails {
   match: MatchId | null;
   year: string;
   genre: string;
+  /**
+   * TMDB's address for the poster, e.g. "/abc.jpg", or null if it has none. Not
+   * there at all: matched before posters were added, so TMDB wasn't asked yet.
+   * The browser gets it only once the picture is saved on my laptop.
+   */
+  poster?: string | null;
   /** When year and genre were last looked up. */
   checked: string | null;
   whereToWatch: WhereToWatch[];

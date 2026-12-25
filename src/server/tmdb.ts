@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Found, MatchId } from "../shared/types.ts";
+import { isPoster } from "./posters.ts";
 import { readTmdbKey } from "./tmdb-key.ts";
 
 // Everything the app asks TMDB goes through here.
@@ -11,6 +12,8 @@ const WAITS_WHEN_BUSY = [1_000, 2_000, 4_000, 8_000, 16_000];
 /** About 30 seconds, also when TMDB asks for longer waits (REQ-TITLE-6). */
 const LONGEST_WAIT_IN_ALL = WAITS_WHEN_BUSY.reduce((sum, wait) => sum + wait, 0);
 const LONGEST_REQUEST = 10_000;
+/** In bytes. TMDB's pictures of this size are around 20,000. */
+const BIGGEST_PICTURE = 2_000_000;
 
 /** Searches I just made aren't sent again. */
 const SEARCHES_KEPT = 100;
@@ -35,6 +38,7 @@ export interface Details {
   title: string;
   year: string;
   genre: string;
+  poster: string | null;
   /** Where to stream or rent it, by country code. */
   services: Record<string, string[]>;
 }
@@ -103,8 +107,28 @@ export class Tmdb {
       title: titleOf(answer),
       year: yearOf(answer),
       genre: list(answer.genres).map((genre) => text(genre.name)).filter(Boolean).join(", "),
+      poster: isPoster(text(answer.poster_path)) ? text(answer.poster_path) : null,
       services: Object.fromEntries(Object.entries(countries).map(([code, offers]) => [code, servicesIn(json(offers))])),
     };
+  }
+
+  /**
+   * A poster, or null if TMDB doesn't have the picture any more. Pictures are on
+   * another server, which needs no key and isn't part of the limit on requests.
+   */
+  async picture(poster: string): Promise<Uint8Array | null> {
+    try {
+      const response = await this.#send(`https://image.tmdb.org/t/p/w185${poster}`, {
+        signal: AbortSignal.any([this.#stopping.signal, AbortSignal.timeout(LONGEST_REQUEST)]),
+      });
+      if (response.status === 404) return null;
+      const isPicture = response.ok && response.headers.get("content-type")?.startsWith("image/");
+      const picture = isPicture ? new Uint8Array(await response.arrayBuffer()) : null;
+      if (picture && picture.length > 0 && picture.length <= BIGGEST_PICTURE) return picture;
+    } catch {
+      // The same as an answer that isn't a picture.
+    }
+    throw this.#stopping.signal.aborted ? new Stopped() : new Unreachable("connection");
   }
 
   stop() {
