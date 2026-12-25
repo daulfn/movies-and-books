@@ -1,5 +1,6 @@
 import type { CheckOutcome, Found, LookUpOutcome, MatchId, Outcome } from "../shared/types.ts";
 import type { Checking, From, MyList, PickAnswers } from "./my-list.ts";
+import type { Posters } from "./posters.ts";
 import { findMatches } from "./second-try.ts";
 import { type Details, Stopped, type Tmdb, Unreachable } from "./tmdb.ts";
 
@@ -21,14 +22,17 @@ export class Checks {
   warning: string | null = null;
   readonly #myList: MyList;
   readonly #tmdb: Tmdb;
+  readonly #posters: Posters;
   readonly #now: () => Date;
   readonly #underway = new Map<number, { checking: Checking; answer: Promise<Answer> }>();
   #automatic: Promise<void> | null = null;
+  #gettingPosters: Promise<void> | null = null;
   #lastPick: { match: MatchId; details: Details; at: number } | null = null;
 
-  constructor(myList: MyList, tmdb: Tmdb, now: () => Date = () => new Date()) {
+  constructor(myList: MyList, tmdb: Tmdb, posters: Posters, now: () => Date = () => new Date()) {
     this.#myList = myList;
     this.#tmdb = tmdb;
+    this.#posters = posters;
     this.#now = now;
   }
 
@@ -101,13 +105,16 @@ export class Checks {
       })
       .finally(() => {
         this.#automatic = null;
+        // Details that were just updated can have another poster.
+        this.#startGettingPosters();
       });
+    this.#startGettingPosters();
   }
 
   /** Waits for everything that's being checked. */
   async finished() {
-    while (this.#automatic || this.#underway.size > 0) {
-      await Promise.allSettled([this.#automatic, ...[...this.#underway.values()].map(({ answer }) => answer)]);
+    while (this.#automatic || this.#gettingPosters || this.#underway.size > 0) {
+      await Promise.allSettled([this.#automatic, this.#gettingPosters, ...[...this.#underway.values()].map(({ answer }) => answer)]);
     }
   }
 
@@ -151,8 +158,7 @@ export class Checks {
       if (this.#underway.has(next.id)) continue;
       if ((await this.#ask(next, false, true)) === "unreachable") break;
     }
-    const day = new Date(this.#now());
-    day.setMonth(day.getMonth() - MOST_MONTHS);
+    const day = this.#oldestDay();
     this.#myList.forgetChangesOlderThan(day);
     let isReachable = true;
     for (let next = this.#myList.nextOlderThan(day, 0); next; next = this.#myList.nextOlderThan(day, next.id)) {
@@ -168,6 +174,54 @@ export class Checks {
       }
       this.#myList.saveCouldntUpdate(next.id);
     }
+  }
+
+  #oldestDay(): Date {
+    const day = new Date(this.#now());
+    day.setMonth(day.getMonth() - MOST_MONTHS);
+    return day;
+  }
+
+  /** Apart from the checks, so that a poster never waits for a long list, or the other way round. */
+  #startGettingPosters() {
+    this.#gettingPosters ??= this.#getPosters()
+      .catch((error: unknown) => {
+        // It's tried again the next time I use my list.
+        if (!(error instanceof Stopped)) console.error("Getting posters from TMDB:", error);
+      })
+      .finally(() => {
+        this.#gettingPosters = null;
+      });
+  }
+
+  async #getPosters() {
+    const day = this.#oldestDay();
+    try {
+      for (let next = this.#myList.nextWithoutPoster(0); next; next = this.#myList.nextWithoutPoster(next.id)) {
+        const { poster } = await this.#tmdb.details(next.match);
+        this.#myList.savePoster(next.id, next.match, poster);
+      }
+    } catch (error) {
+      this.#whyNot(error);
+    }
+    const tried = new Set<string>();
+    const nextPoster = () =>
+      this.#myList.posters().onCards.find((one) => !tried.has(one) && !this.#posters.isSavedSince(one, day));
+    try {
+      for (let poster = nextPoster(); poster; poster = nextPoster()) {
+        tried.add(poster);
+        const picture = await this.#tmdb.picture(poster);
+        if (!picture) continue;
+        this.#posters.save(poster, picture, this.#now());
+        this.#myList.showNewPoster();
+      }
+    } catch (error) {
+      this.#whyNot(error);
+    }
+    const { onCards, forUndo } = this.#myList.posters();
+    const [needed, neededForUndo] = [new Set(onCards), new Set(forUndo)];
+    this.#posters.removeUnless((one) =>
+      needed.has(one) || (neededForUndo.has(one) && this.#posters.isSavedSince(one, day)));
   }
 
   async #detailsOfPick(match: MatchId): Promise<Details> {

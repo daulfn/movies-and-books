@@ -83,16 +83,20 @@ export interface PickAnswers {
 export class MyList {
   readonly #database: DatabaseSync;
   readonly #now: () => Date;
+  readonly #isPosterSaved: (poster: string) => boolean;
 
-  constructor(database: DatabaseSync, now: () => Date = () => new Date()) {
+  constructor(
+    database: DatabaseSync, now: () => Date = () => new Date(), isPosterSaved: (poster: string) => boolean = () => false,
+  ) {
     this.#database = database;
     this.#now = now;
+    this.#isPosterSaved = isPosterSaved;
   }
 
   lists(): Lists {
-    const items = this.#rows().map(({ isDone, position: _position, timesAsked: _timesAsked, ...item }) => ({
+    const items = this.#rows().map(({ isDone, position: _position, timesAsked: _timesAsked, tmdb, ...item }) => ({
       isDone,
-      item,
+      item: { ...item, tmdb: { ...tmdb, poster: tmdb.poster && this.#isPosterSaved(tmdb.poster) ? tmdb.poster : null } },
     }));
     return {
       ...this.state(),
@@ -339,6 +343,45 @@ export class MyList {
     });
   }
 
+  // --- Posters (REQ-TITLE-18) ---
+
+  /** The next movie after this one that was matched before posters were added. */
+  nextWithoutPoster(after: number): { id: number; match: MatchId } | null {
+    const row = this.#database
+      .prepare(
+        `SELECT id FROM items WHERE id > ? AND json_extract(tmdb, '$.match.id') IS NOT NULL
+           AND json_type(tmdb, '$.poster') IS NULL ORDER BY id LIMIT 1`,
+      )
+      .get(after);
+    return row ? { id: Number(row.id), match: this.#row(Number(row.id))!.tmdb.match! } : null;
+  }
+
+  /** Only the poster: the other details keep their dates. It never makes a change of mine out of date. */
+  savePoster(id: number, match: MatchId, poster: string | null) {
+    this.#whole(() => {
+      const row = this.#row(id);
+      const now = row?.tmdb.match;
+      if (row && now?.id === match.id && now.kind === match.kind) this.#set(id, "tmdb", { ...row.tmdb, poster });
+    });
+  }
+
+  /** `onCards`: of the movies on my list. `forUndo`: in the copies of items kept for undo. */
+  posters(): { onCards: string[]; forUndo: string[] } {
+    const all = (from: string) =>
+      this.#database.prepare(`SELECT DISTINCT poster FROM (${from}) WHERE poster IS NOT NULL`).all()
+        .map(({ poster }) => String(poster));
+    return {
+      onCards: all("SELECT json_extract(tmdb, '$.poster') AS poster FROM items ORDER BY position"),
+      forUndo: all(["before", "after"].map((copy) => `SELECT json_extract(${copy}, '$.tmdb.poster') AS poster FROM changes`)
+        .join(" UNION ALL ")),
+    };
+  }
+
+  /** A picture was saved, so open tabs need the latest. */
+  showNewPoster() {
+    this.#database.exec("UPDATE state SET revision = revision + 1");
+  }
+
   /**
    * The changes kept for undo have copies of items, with their details from
    * TMDB. Those can't be kept longer than 6 months either (REQ-WATCH-6).
@@ -351,11 +394,11 @@ export class MyList {
   }
 
   /** Every country that shows for this movie, looked up now. */
-  #withDetails(tmdb: TmdbDetails, { year, genre, services }: Details): TmdbDetails {
+  #withDetails(tmdb: TmdbDetails, { year, genre, poster, services }: Details): TmdbDetails {
     const checked = this.#now().toISOString();
     const countries = new Set([...MY_COUNTRIES, ...tmdb.whereToWatch.map(({ country }) => country)]);
     const whereToWatch = [...countries].map((country) => ({ country, services: services[country] ?? [], checked }));
-    return { ...tmdb, year, genre, checked, whereToWatch, couldntUpdate: false };
+    return { ...tmdb, year, genre, poster, checked, whereToWatch, couldntUpdate: false };
   }
 
   /** For what the app does by itself. It shows in every tab, but isn't a change to undo. */

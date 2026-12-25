@@ -5,6 +5,7 @@ import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
 import { DoneForm } from "./DoneForm.tsx";
 import { EditPanel } from "./EditPanel.tsx";
+import { Poster } from "./Poster.tsx";
 import { useTyping } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
 import { webAddress } from "./web-address.ts";
@@ -50,6 +51,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
       className={isDragging ? "dragging" : undefined}
       style={transform ? { transform: `translateY(${transform.y}px)`, transition } : undefined}
     >
+      <Poster item={item} />
       <div className="top">
         <h3>{item.title}</h3>
         {!isDone && (

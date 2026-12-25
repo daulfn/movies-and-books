@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   type ConfirmableQuestion, EDITABLE_FIELDS, type EditableField, type MatchId, type NewItem, type Outcome,
@@ -12,6 +12,7 @@ import { type BackupPlaces, Backups } from "./backups.ts";
 import { Checks } from "./checks.ts";
 import { freeBytesNextTo, isDiskFull, openDatabase } from "./database.ts";
 import { type From, isWouldRecommend, MyList } from "./my-list.ts";
+import { Posters } from "./posters.ts";
 import { Stopped, type Tmdb } from "./tmdb.ts";
 
 const SCREEN_FILES = resolve(import.meta.dirname, "../../dist");
@@ -20,6 +21,13 @@ const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+};
+
+const PICTURE_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
 };
 
 export interface RunningApp {
@@ -43,11 +51,12 @@ interface Options {
 /** Starts the background program: the only thing that reads or changes my list. */
 export async function startApp({ databaseFile, backupPlaces, port, tmdb, now }: Options): Promise<RunningApp> {
   const database = openDatabase(databaseFile);
-  const myList = new MyList(database, now);
+  const posters = new Posters(join(dirname(databaseFile), "Posters"));
+  const myList = new MyList(database, now, (poster) => posters.isSaved(poster));
   const backups = new Backups(database, backupPlaces, now);
-  const checks = new Checks(myList, tmdb, now);
+  const checks = new Checks(myList, tmdb, posters, now);
   const server = createServer((request, response) => {
-    void respond({ myList, backups, checks, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
+    void respond({ myList, backups, checks, posters, freeBytes: () => freeBytesNextTo(databaseFile) }, request, response);
   });
   try {
     await new Promise<void>((started, failed) => {
@@ -84,12 +93,14 @@ interface Program {
   myList: MyList;
   backups: Backups;
   checks: Checks;
+  posters: Posters;
   freeBytes(): number;
 }
 
 async function respond(program: Program, request: IncomingMessage, response: ServerResponse) {
   if (!isFromThisApp(request)) return sendJson(response, 403, { error: "only the app itself can use this" });
   const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
+  if (pathname.startsWith("/posters/")) return sendPoster(program.posters, pathname.slice("/posters".length), response);
   if (!pathname.startsWith("/api/")) return sendScreenFile(pathname, response);
   try {
     const what = `${request.method} ${pathname}`;
@@ -301,7 +312,22 @@ async function sendScreenFile(pathname: string, response: ServerResponse) {
     });
     response.end(content);
   } catch {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Not found");
+    sendNotFound(response);
   }
+}
+
+async function sendPoster(posters: Posters, poster: string, response: ServerResponse) {
+  const picture = await posters.read(poster);
+  if (!picture) return sendNotFound(response);
+  response.writeHead(200, {
+    "Content-Type": PICTURE_TYPES[extname(poster)],
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(picture);
+}
+
+function sendNotFound(response: ServerResponse) {
+  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  response.end("Not found");
 }

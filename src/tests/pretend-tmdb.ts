@@ -28,6 +28,12 @@ export class PretendTmdb {
   key: string | null = "pretend.tmdb.key";
   /** The titles it was asked for, and the movies it was asked about, e.g. "movie/949". */
   asked: string[] = [];
+  /** The posters it was asked for, e.g. "/949.jpg". */
+  picturesAsked: string[] = [];
+  /** Whether its pictures can be loaded. They're on another server than the rest. */
+  pictures: "work" | "unreachable" | "not found" | "not a picture" = "work";
+  /** Goes up when TMDB has a new picture at the same address. */
+  edition = 1;
   /** How long the app waited, in milliseconds, each time it was too busy. */
   waits: number[] = [];
   /** The most requests that waited their turn while it was answering another one. */
@@ -54,7 +60,24 @@ export class PretendTmdb {
     return client;
   }
 
-  async #answer({ pathname, searchParams }: URL, { signal, headers }: RequestInit): Promise<Response> {
+  /** What's in a poster. Not a real picture, but the app only passes it on. */
+  picture = (poster: string) => `picture ${this.edition} of ${poster}`;
+
+  async #answer(url: URL, init: RequestInit): Promise<Response> {
+    return url.host === "image.tmdb.org" ? this.#answerPicture(url, init) : this.#answerQuestion(url, init);
+  }
+
+  #answerPicture({ pathname }: URL, { headers }: RequestInit): Response {
+    const poster = pathname.replace("/t/p/w185", "");
+    this.picturesAsked.push(poster);
+    if (new Headers(headers).has("authorization")) throw new Error("The key isn't needed here, so it mustn't be sent.");
+    if (this.state === "unreachable" || this.pictures === "unreachable") throw new TypeError("fetch failed");
+    if (this.pictures === "not found") return new Response("Not found", { status: 404 });
+    const type = this.pictures === "not a picture" ? "text/html" : "image/jpeg";
+    return new Response(this.picture(poster), { headers: { "content-type": type } });
+  }
+
+  async #answerQuestion({ pathname, searchParams }: URL, { signal, headers }: RequestInit): Promise<Response> {
     const what = searchParams.get("query") ?? pathname.replace("/3/", "");
     this.asked.push(what);
     if (this.state === "unreachable") throw new TypeError("fetch failed");
