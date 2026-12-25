@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-22.
+Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-25.
 
 This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed. How an AI agent should work with this spec is in CLAUDE.md.
 
@@ -88,6 +88,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
   - **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
 - `REQ-TITLE-16` **Only movies are checked.** Books, videos, podcasts and other items are saved as typed, with **no label**: the check doesn't apply to them, so nothing failed. (A book database could come in a later slice.)
 - `REQ-TITLE-17` The same check happens when I add a movie **by chatting with Claude**: Claude shows me the matches and asks which one I mean.
+- `REQ-TITLE-18` A matched movie's card shows its **poster** from TMDB, where TMDB has one, on To watch / read and on Done. Other items show none. The app saves the picture on my laptop, and gets it from TMDB only when it doesn't have it, or when the movie's details are looked up again after 6 months (`REQ-WATCH-6`). The poster is kept, replaced and cleared together with the year and genre from TMDB. Saved pictures aren't part of the backups.
 
 ### 3.3 Two lists: "To watch / read" and "Done"
 
@@ -121,7 +122,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-WATCH-3` **Any other country on demand:** I pick a country and the app looks it up.
 - `REQ-WATCH-4` The first lookup happens when I pick a match. Each result shows **when it was last checked**; after that, it's only looked up again **when I click refresh**, or when I ask Claude where it’s available (3.8), or by itself once it’s more than 6 months old (TMDB’s terms, below). Countries I've asked about on demand are remembered, with their dates. There is one refresh button per movie, and it looks up every country shown again, including the ones I asked about on demand. Refresh also updates the year and genre from TMDB. What I typed stays.
 - `REQ-WATCH-5` If nothing is found for a country, the app says so plainly; it never guesses.
-- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions. The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch) are more than 6 months old, the app looks the movie up again by itself. If TMDB can't be reached then, the old details stay, with their old date and a message that they are more than 6 months old, until it can. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen.
+- `REQ-WATCH-6` Source: **TMDB** (The Movie Database), a public movie database with an API. Requires a free TMDB account and API key, which Daniela creates. Its terms allow this app (free for personal, non-commercial use) on two conditions. The app credits TMDB: an About section shows the TMDB logo and the line “This product uses the TMDB API but is not endorsed or certified by TMDB.” And TMDB data isn’t kept longer than 6 months: when a movie’s details from TMDB (year, genre, where to watch, poster) are more than 6 months old, the app looks the movie up again by itself. If TMDB can't be reached then, the old details stay, with their old date and a message that they are more than 6 months old, until it can. TMDB's streaming data comes from JustWatch, and the app must credit JustWatch on screen.
 
 ### 3.7 Edit and delete
 
@@ -463,6 +464,44 @@ These become the tests. How to read them:
 - **When** I add "Wiplash"
 - **Then** it is saved as "Wiplash", marked "can't find in TMDB", with no question about the title
 - **And** the app says "Just so you know, “Wiplash” isn't in TMDB. I saved it anyway. If you change the title, I'll check it again."
+
+**TITLE-29: The card shows the poster** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** TMDB has a poster for "Heat (1995)"
+- **When** I add "Heat" and pick "Heat (1995)"
+- **Then** its card shows that poster
+
+**TITLE-30: TMDB has no poster** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** TMDB has no poster for "Heat (1995)"
+- **When** I add "Heat" and pick "Heat (1995)"
+- **Then** the card shows its year, genre and where to watch as usual, and no picture
+
+**TITLE-31: Movies I matched before posters were added** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** "Heat" was matched before the app showed posters
+- **When** I open my list after the update
+- **Then** the app gets the poster by itself, and the card shows it
+
+**TITLE-32: The poster is saved** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** "Heat" is matched and its card shows a poster
+- **When** I open my list again without internet
+- **Then** the card still shows the poster
+
+**TITLE-33: The poster goes when the title no longer matches** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** "Heat" is matched and its card shows a poster
+- **When** I change its title to one TMDB can't find
+- **Then** the poster is gone, like the year and genre from TMDB
+
+**TITLE-34: The poster couldn't be loaded yet** *(slice 2)* · covers `REQ-TITLE-18`
+
+- **Given** I picked "Heat (1995)", but its picture couldn't be loaded
+- **When** I look at its card
+- **Then** the card shows its year, genre and where to watch as usual
+- **And** there is no picture, and no broken-picture icon in its place
+- **And** the next time I use my list, the app tries to get the picture again
 
 ### NUDGE: who recommended it? (3.4)
 
