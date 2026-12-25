@@ -61,7 +61,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 | Where to watch | **The app** (movies) | See 3.6. |
 | Date added | Automatic |  |
 
-`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I typed a year that differs from TMDB's, the app asks about it right after I pick a match, before duplicates. If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, a “Who recommended this?” I didn’t answer counts as a Skip (3.4), and a movie with no match picked is marked “pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way.
+`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I typed a year that differs from TMDB's, the app asks about it right after I pick a match, before duplicates. If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, a “Who recommended this?” I didn’t answer counts as a Skip (3.4), and a movie with no match picked is marked “pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way. If I give Claude a year in the future and don't answer its question about it, the item is added without the year.
 
 `REQ-ADD-3` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
 
@@ -149,17 +149,19 @@ Through Claude, I can:
 
 - `REQ-CHAT-1` **add** an item (with the title check in 3.2 and the nudge in 3.4),
 - `REQ-CHAT-2` **list** what's on To watch / read or Done,
-- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"),
+- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"). Claude doesn't ask for these if I don't give them. It asks only who recommended it, as in 3.4.
 - `REQ-CHAT-4` **move back** a done item to To watch / read ("I didn't actually finish Heat"); it goes to the bottom, as in 3.3,
 - `REQ-CHAT-5` **reorder** ("move Past Lives to the top"),
 - `REQ-CHAT-6` **ask where** something is available (Claude always looks it up again, gives the latest result with today’s date, and saves it in the app, so the browser shows the same),
 - `REQ-CHAT-7` **edit** an item ("change the title to…"; a title change runs the check in 3.2),
-- `REQ-CHAT-8` **check again** a movie's title against TMDB ("check Hete again"; as in 3.2),
+- `REQ-CHAT-8` **check again** a movie's title against TMDB ("check Hete again"; as in 3.2). A movie that's already matched keeps its match until I pick another, even if TMDB finds nothing.
 - `REQ-CHAT-9` **delete** an item (at once, as in 3.7),
 - `REQ-CHAT-10` **undo** Claude's changes in this conversation, one at a time, newest first ("oh no, undo that"), or redo them ("redo that"),
 - `REQ-CHAT-11` *(removed: no filters in v1, see section 5)*
 
-`REQ-CHAT-12` Claude changes the list only through these actions, so the same requirements apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. To make this work, each change Claude makes gets a number, which Claude sees in the chat. Claude undoes or redoes a change by giving the app its number. A new chat doesn’t have the numbers from earlier chats, so it can’t undo those changes. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within 5 seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks the fields it changed are still as it left them; if I've changed it in the browser since, Claude says so and does nothing.
+`REQ-CHAT-12` Claude changes the list only through these actions, so the same requirements apply as in the browser. Deleting through Claude happens at once, as in the browser. I can ask Claude to undo it; Claude doesn't remind me each time. Claude can undo its own changes only within the same conversation; once I start a new chat, they're permanent. To make this work, each change Claude makes gets a number, which Claude sees in the chat. Claude undoes or redoes a change by giving the app its number. A new chat doesn’t have the numbers from earlier chats, so it can’t undo those changes. Chatting works even when no browser tab is open, as long as my laptop is on, the background program is running and the Claude desktop app is open. Any change, whether made through Claude or in another browser tab, shows up in every open tab within 5 seconds (3.7). Claude always reads the list fresh before answering or making a change, never from what it saw earlier in the chat. Before undoing one of its changes, Claude checks whether the item was changed elsewhere since, by the same rule as Undo in the browser (`REQ-EDIT-7`): an edit can be undone if only other fields changed; an add, delete, move, marking done or moving back can't be undone if any field changed. If it can't be undone, Claude says so and does nothing.
+
+`REQ-CHAT-13` **Warnings.** If the TMDB key is missing or doesn't work, Claude tells me only when that stops something I asked for. If the daily backup didn't reach Google Drive, Claude tells me once in a chat.
 
 ## 4. Examples (acceptance criteria)
 
@@ -1162,6 +1164,31 @@ These become the tests. How to read them:
 - **Given** I told Claude "add Little Women", and Claude asked which match I mean
 - **When** I don't answer, and start a new chat
 - **Then** "Little Women" is on my list, marked “pick a match”
+
+**CHAT-22: Claude won't undo a move after I changed the item** *(slice 3)* · covers `REQ-CHAT-12`
+
+- **Given** I told Claude "move Heat to the top", then changed Heat's note in the browser
+- **When** I tell Claude "undo that"
+- **Then** Claude says Heat has changed since, and does nothing: Heat stays at the top, with my note
+
+**CHAT-23: Checking a matched movie again, without picking** *(slice 3)* · covers `REQ-CHAT-8`
+
+- **Given** "Heat (1995)" is matched in TMDB
+- **When** I ask Claude to check it again, and I don't pick a match, or TMDB finds nothing
+- **Then** Heat keeps its match and its details, with no label
+
+**CHAT-24: Not answering about a future year** *(slice 3)* · covers `REQ-ADD-2`
+
+- **Given** I told Claude to add a book with a year in the future, and Claude asked if I'm sure
+- **When** I don't answer
+- **Then** the book is on my list, without a year
+
+**CHAT-25: The TMDB key doesn't work** *(slice 3)* · covers `REQ-CHAT-13`
+
+- **Given** the TMDB key is missing or doesn't work
+- **When** I ask Claude where to watch Heat
+- **Then** Claude says it couldn't look it up, and how to save the key again
+- **And** when I ask what's on my list, Claude doesn't mention the key
 
 ## 5. Not in v1 (later)
 
