@@ -115,6 +115,19 @@ test("the empty list shows again once everything on it is done", async () => {
   expect(document.body.textContent).not.toContain("What you've watched or read will show here.");
 });
 
+test("the plus and the pencil tell screen readers whether their form is open", async () => {
+  given({ title: "A" });
+  await openTab();
+  const isExpanded = (button: HTMLElement) => button.getAttribute("aria-expanded");
+  expect(isExpanded(addNewButton())).toBe("false");
+  await user.click(addNewButton());
+  expect(isExpanded(addNewButton())).toBe("true");
+
+  expect(isExpanded(within(row("A")).getByRole("button", { name: "Edit" }))).toBe("false");
+  await click("A", "Edit");
+  expect(isExpanded(within(row("A")).getByRole("button", { name: "Close" }))).toBe("true");
+});
+
 test("while the Edit form is open, the pencil is a Close button", async () => {
   given({ title: "A" });
   await openTab();
