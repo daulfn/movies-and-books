@@ -2,6 +2,7 @@
   "name": "movies-and-books",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/main.ts",
