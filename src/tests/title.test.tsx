@@ -35,7 +35,7 @@ test("TITLE-1: Near-miss title", async () => {
   await expectMatches("The Grand Budapest Hotel (2014)");
   await pick("The Grand Budapest Hotel (2014)");
   await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
-  await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)", "Comedy (from TMDB)");
+  await expectCard("The Grand Budapest Hotel", "2014 · Comedy (from TMDB)");
 });
 
 // Covers REQ-TITLE-3, REQ-TITLE-4
@@ -47,7 +47,7 @@ test("TITLE-2: Same title, different years", async () => {
   const posters = [...matches.getByRole("button", { name: "Little Women (2019)" }).querySelectorAll("img")];
   expect(posters.map((poster) => poster.src)).toEqual(["https://image.tmdb.org/t/p/w92/331482.jpg"]);
   await pick("Little Women (1994)");
-  await expectCard("Little Women", "1994 (from TMDB)");
+  await expectCard("Little Women", "1994 · Drama (from TMDB)");
 });
 
 // Covers REQ-TITLE-5
@@ -76,7 +76,7 @@ test("TITLE-4: TMDB unreachable", async () => {
 test("TITLE-5: No match, year and genre typed by me", async () => {
   await openTab();
   await addMovie("Anna's film", { Year: "2021", Genre: "Drama" });
-  await expectCard("Anna's film", "can't find in TMDB", "2021 (typed by me)", "Drama (typed by me)", "Where to watch: unknown");
+  await expectCard("Anna's film", "can't find in TMDB", "2021 · Drama (typed by me)", "Where to watch: unknown");
 });
 
 // Covers REQ-TITLE-12
@@ -89,13 +89,13 @@ test("TITLE-6: Changing the title runs the check again", async () => {
   await expectMatches("The Grand Budapest Hotel (2014)");
   await pick("The Grand Budapest Hotel (2014)");
   await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
-  await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+  await expectCard("The Grand Budapest Hotel", "2014 · Comedy (from TMDB)");
   expect(within(row("The Grand Budapest Hotel")).queryByText(/can't find|pick a match|not checked/)).toBeNull();
 });
 
 // Covers REQ-TITLE-15
 test.each([
-  ["Yes", "2014 (from TMDB)"],
+  ["Yes", "2014 · Comedy (from TMDB)"],
   ["No", "2015 (typed by me)"],
 ] as const)("TITLE-7: My year differs from TMDB's (%s)", async (reply, shown) => {
   tmdb.entries = [BUDAPEST];
@@ -166,7 +166,7 @@ test("TITLE-12: A TV show is found too", async () => {
   await addMovie("Dark");
   await expectMatches("The Dark Knight (2008)", "Dark (2017, TV show)");
   await pick("Dark (2017, TV show)");
-  await expectCard("Dark", "2017 (from TMDB)");
+  await expectCard("Dark", "2017 · Drama, Mystery (from TMDB)");
 });
 
 // Covers REQ-TITLE-3
@@ -201,7 +201,7 @@ test("TITLE-15: Renamed to a title with no match", async () => {
   expect(card("Heet")).not.toMatch(/1995|Crime|Netflix/);
   // "(Undo brings the old details back.)"
   await clickUndoBar("Undo");
-  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)", "Netflix");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)", "Netflix");
   expect(card("Heat")).not.toContain("can't find in TMDB");
 });
 
@@ -235,7 +235,7 @@ test("TITLE-18: The label shows the matches", async () => {
   await click("Heat", "pick a match");
   await expectMatches("Heat (1995)", "Heat (1986)");
   await pick("Heat (1995)");
-  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
   expect(card("Heat")).not.toContain("pick a match");
 });
 
@@ -246,7 +246,7 @@ test("TITLE-19: A picked match isn't checked again", async () => {
   await openTab();
   await checked();
   expect(tmdb.asked).toEqual([]);
-  await expectCard("Heat", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
 });
 
 // Covers REQ-TITLE-7
@@ -280,10 +280,10 @@ test("TITLE-22: Renamed, matches not picked yet", async () => {
   await edit("Heat", "Title", "Casino");
   await expectMatches("Casino (1995)");
   await pressEscape();
-  await expectCard("Casino", "1995 (from TMDB)", "Crime, Drama, Thriller (from TMDB)", "pick a match", MAY_BE_OLD);
+  await expectCard("Casino", "1995 · Crime, Drama, Thriller (from TMDB)", "pick a match", MAY_BE_OLD);
   await click("Casino", "pick a match");
   await pick("Casino (1995)");
-  await expectCard("Casino", "1995 (from TMDB)", "Drama, Crime (from TMDB)");
+  await expectCard("Casino", "1995 · Drama, Crime (from TMDB)");
   expect(card("Casino")).not.toContain(MAY_BE_OLD);
   expect(card("Casino")).not.toContain("pick a match");
 });
@@ -367,7 +367,7 @@ test("adult titles are found like any other", async () => {
   await openTab();
   await addMovie("Late Night Heat");
   await pick("Late Night Heat (1999)");
-  await expectCard("Late Night Heat", "1999 (from TMDB)");
+  await expectCard("Late Night Heat", "1999 · Crime, Drama, Thriller (from TMDB)");
 });
 
 // Covers REQ-TITLE-3
@@ -401,7 +401,7 @@ test("TITLE-24: TMDB is busy", async () => {
   await expectMatches("Heat (1995)");
   expect(card("Heat")).not.toContain("not verified, TMDB unreachable");
   await pick("Heat (1995)");
-  await expectCard("Heat", "1995 (from TMDB)");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
 });
 
 // Covers REQ-TITLE-9
@@ -562,11 +562,11 @@ describe("undo", () => {
     await addMovie("Grand Budapest Hotel", { Year: "2015" });
     await pick("The Grand Budapest Hotel (2014)");
     await answer("Yes");
-    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+    await expectCard("The Grand Budapest Hotel", "2014 · Comedy (from TMDB)");
     await clickUndoBar("Undo");
     await expectTitles(TO_WATCH_READ, []);
     await clickUndoBar("Redo");
-    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+    await expectCard("The Grand Budapest Hotel", "2014 · Comedy (from TMDB)");
   });
 
   // Covers REQ-EDIT-5, REQ-TITLE-13
@@ -576,10 +576,10 @@ describe("undo", () => {
     await openTab();
     await edit("Heat", "Title", "Grand Budapest Hotel");
     await pick("The Grand Budapest Hotel (2014)");
-    await expectCard("The Grand Budapest Hotel", "2014 (from TMDB)");
+    await expectCard("The Grand Budapest Hotel", "2014 · Comedy (from TMDB)");
     await settled();
     await pressCmdZ();
-    await expectCard("Heat", "1995 (from TMDB)", "Netflix");
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)", "Netflix");
     expect(undoBar("Undo").disabled).toBe(true);
   });
 
@@ -697,7 +697,7 @@ test("I can type my own year for a matched movie, and clearing it brings TMDB's 
   const field = await edit("Heat", "Year", "1996");
   await expectCard("Heat", "1996 (typed by me)");
   await edit("Heat", "Year", "");
-  await expectCard("Heat", "1995 (from TMDB)");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
   expect(field.value).toBe("");
   expect(field.placeholder).toBe("1995 (from TMDB)");
 });
@@ -749,7 +749,7 @@ describe("when TMDB is busy and says how long to wait", () => {
     await openTab();
     await addMovie("Heat");
     await pick("Heat (1995)");
-    await expectCard("Heat", "1995 (from TMDB)");
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
     expect(tmdb.waits).toEqual([20_000]);
   });
 });

@@ -48,6 +48,10 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   const { label, match, genre: tmdbGenre, couldntUpdate } = item.tmdb;
   const year = shown(item, "year");
   const genre = shown(item, "genre");
+  // Where they came from is said once, if it's the same for both.
+  const isSameSource = year.text && genre.text && year.from === genre.from;
+  /** Folded away until I want to know, so I can choose what to watch first. */
+  const [isWatchOpen, setIsWatchOpen] = useState(false);
 
   return (
     <li
@@ -76,8 +80,14 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
       </div>
       <p className="details">
         <span className="type">{item.type}</span>
-        {year.text && <span>{year.text} ({year.from})</span>}
-        {genre.text && <span>{genre.text} ({genre.from})</span>}
+        {isSameSource ? (
+          <span>{year.text} · {genre.text} ({year.from})</span>
+        ) : (
+          <>
+            {year.text && <span>{year.text} ({year.from})</span>}
+            {genre.text && <span>{genre.text} ({genre.from})</span>}
+          </>
+        )}
         {item.recommender && <span>Recommended by {item.recommender}</span>}
         {label && label !== "pick a match" && <span className="label">{label}</span>}
         {label === "pick a match" && (
@@ -102,7 +112,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           These details are more than 6 months old. TMDB couldn't be reached to update them.
         </p>
       )}
-      {item.type === "Movie" && <WhereToWatch item={item} />}
+      {item.type === "Movie" && <WhereToWatch item={item} isOpen={isWatchOpen} onToggle={setIsWatchOpen} />}
       {item.link && (
         <p className="link">
           {address ? (
@@ -187,6 +197,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           item={item}
           isDone={isDone}
           changes={changes}
+          onLookUp={() => setIsWatchOpen(true)}
           onFinished={(byEnter) => {
             setOpen("nothing");
             // So that the keyboard carries on from here.

@@ -2,6 +2,7 @@
 const LINES = {
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6L6 18",
+  down: "M6 9.5l6 6 6-6",
   check: "M5 12.5l4.5 4.5L19 7.5",
   pencil: "M4 20l1-4.5L15.8 4.7a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM13.8 6.7l3.5 3.5",
   "trash can": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",

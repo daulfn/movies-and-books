@@ -2,14 +2,30 @@ import { useState } from "react";
 import { COUNTRIES, countryName } from "../shared/countries.ts";
 import type { Item } from "../shared/types.ts";
 import type { Changes } from "./changes.ts";
+import { Icon } from "./Icon.tsx";
 
 const day = (date: string) => new Date(date).toLocaleDateString("en-GB", { dateStyle: "long" });
 
+interface Props {
+  item: Item;
+  isOpen: boolean;
+  onToggle(isOpen: boolean): void;
+}
+
 /** Only for movies. Without a match in TMDB, the app can't know. */
-export function WhereToWatch({ item: { tmdb } }: { item: Item }) {
+export function WhereToWatch({ item: { tmdb }, isOpen, onToggle }: Props) {
   if (!tmdb.match) return <p className="watch-unknown">Where to watch: unknown</p>;
   return (
-    <div role="group" aria-label="Where to watch" className="watch">
+    <details
+      aria-label="Where to watch"
+      className="watch"
+      open={isOpen}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+    >
+      <summary>
+        Where to watch
+        <Icon name="down" />
+      </summary>
       <dl>
         {tmdb.whereToWatch.map(({ country, services, checked }) => (
           <div key={country}>
@@ -27,12 +43,12 @@ export function WhereToWatch({ item: { tmdb } }: { item: Item }) {
           JustWatch
         </a>
       </p>
-    </div>
+    </details>
   );
 }
 
 /** Looks it up again, or in another country. */
-export function LookUpAgain({ item, changes }: { item: Item; changes: Changes }) {
+export function LookUpAgain({ item, changes, onLookUp }: { item: Item; changes: Changes; onLookUp(): void }) {
   const [isLooking, setIsLooking] = useState(false);
   if (!item.tmdb.match) return null;
 
@@ -43,6 +59,7 @@ export function LookUpAgain({ item, changes }: { item: Item; changes: Changes })
 
   async function lookUp(country?: string) {
     setIsLooking(true);
+    onLookUp();
     await changes.lookUp(item, country);
     setIsLooking(false);
   }

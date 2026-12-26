@@ -45,7 +45,7 @@ test("TITLE-30: TMDB has no poster", async () => {
   await add({ Title: "Heat", "Recommended by": "Anna" });
   await pick("Heat (1995)");
   await checked();
-  expect(card("Heat")).toMatch(/1995 \(from TMDB\).*Crime, Drama, Thriller \(from TMDB\).*Netflix, Apple TV/);
+  expect(card("Heat")).toMatch(/1995 · Crime, Drama, Thriller \(from TMDB\).*Netflix, Apple TV/);
   expect(posterOn("Heat")).toBeNull();
   expect(tmdb.picturesAsked).toEqual([]);
   // It knows there is none, so it doesn't keep asking.
@@ -112,7 +112,7 @@ test.each(["unreachable", "not found", "not a picture"] as const)(
     await pick("Heat (1995)");
     await checked();
     expect(tmdb.picturesAsked).not.toEqual([]);
-    expect(card("Heat")).toMatch(/1995 \(from TMDB\).*Crime, Drama, Thriller \(from TMDB\).*Netflix, Apple TV/);
+    expect(card("Heat")).toMatch(/1995 · Crime, Drama, Thriller \(from TMDB\).*Netflix, Apple TV/);
     expect(posterOn("Heat")).toBeNull();
     expect(savedPosters()).toEqual([]);
     tmdb.pictures = "work";

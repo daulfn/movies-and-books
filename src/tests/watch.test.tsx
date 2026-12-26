@@ -63,15 +63,13 @@ test("Refresh also updates the year and genre from TMDB, but what I typed stays"
   await edit(BUDAPEST.title, "Genre", "Adventure");
   await waitFor(() => expect(card(BUDAPEST.title)).toContain("Adventure (typed by me)"));
   tmdb.entries = [{ ...HEAT, year: 1996, genres: ["Crime"] }, { ...BUDAPEST, year: 2016, genres: ["Drama"] }];
-  expect(card("Heat")).toContain("1995 (from TMDB)");
+  expect(card("Heat")).toContain("1995 · Crime, Drama, Thriller (from TMDB)");
   await click(BUDAPEST.title, "Refresh");
   await click("Heat", "Edit");
   await click("Heat", "Refresh");
-  await waitFor(() => expect(card("Heat")).toContain("1996 (from TMDB)"));
-  expect(card("Heat")).toContain("Crime (from TMDB)");
+  await waitFor(() => expect(card("Heat")).toContain("1996 · Crime (from TMDB)"));
   await waitFor(() => expect(card(BUDAPEST.title)).toContain("TMDB calls this Drama"));
-  expect(card(BUDAPEST.title)).toContain("2015 (typed by me)");
-  expect(card(BUDAPEST.title)).toContain("Adventure (typed by me)");
+  expect(card(BUDAPEST.title)).toContain("2015 · Adventure (typed by me)");
 });
 
 // Covers REQ-WATCH-4
@@ -149,7 +147,7 @@ test("WATCH-10: Old details when TMDB can't be reached", async () => {
   await openTab();
   await checked();
   expect(card("Heat")).toContain(OLD);
-  expect(card("Heat")).toContain("1995 (from TMDB)");
+  expect(card("Heat")).toContain("1995 · Crime, Drama, Thriller (from TMDB)");
   expect(whereToWatch("Heat", "United Kingdom")).toBe("United Kingdom Netflix, Apple TV · checked 18 May 2026");
   tmdb.state = "works";
   await edit("Heat", "Notes", "Loud");
@@ -185,4 +183,38 @@ test("copies kept for undo don't keep TMDB's details longer than 6 months either
   await openTab();
   await checked();
   expect(kept()).toBe(0);
+});
+
+// Asked for by Daniela on 2026-12-27
+test("where to watch is folded away until I click it, one card at a time", async () => {
+  await givenMatched(HEAT);
+  await givenMatched(BUDAPEST);
+  await openTab();
+  const fold = (title: string) => within(row(title)).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
+  expect(fold("Heat").open).toBe(false);
+  expect(fold(BUDAPEST.title).open).toBe(false);
+
+  await user.click(within(fold("Heat")).getByText("Where to watch"));
+  await waitFor(() => expect(fold("Heat").open).toBe(true));
+  expect(fold(BUDAPEST.title).open).toBe(false);
+
+  await user.click(within(fold("Heat")).getByText("Where to watch"));
+  await waitFor(() => expect(fold("Heat").open).toBe(false));
+});
+
+test("looking it up again unfolds where to watch, so I see the answer", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await click("Heat", "Edit");
+  await click("Heat", "Refresh");
+  const fold = within(row("Heat")).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
+  await waitFor(() => expect(fold.open).toBe(true));
+});
+
+test("if only the year or the genre is from TMDB, each says where it came from", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await edit("Heat", "Year", "1996");
+  await waitFor(() => expect(card("Heat")).toContain("1996 (typed by me)"));
+  expect(card("Heat")).toContain("Crime, Drama, Thriller (from TMDB)");
 });

@@ -103,7 +103,7 @@ test("a year that differs from TMDB's is asked about before duplicates", async (
   await expectQuestion(/Who recommended this\?/);
   await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
-  expect(card("Heat")).toContain("1995 (from TMDB)");
+  expect(card("Heat")).toContain("1995 · Crime, Drama, Thriller (from TMDB)");
 });
 
 // Covers REQ-ADD-2
@@ -198,7 +198,7 @@ test("ADD-8: Same title, different year is not a duplicate", async () => {
   await openTab();
   await add({ Title: "Little Women", "Recommended by": "Anna" });
   await pick("Little Women (2019)");
-  await waitFor(() => expect(card("Little Women")).toContain("2019 (from TMDB)"));
+  await waitFor(() => expect(card("Little Women")).toContain("2019 · Drama, Romance (from TMDB)"));
   await settled();
   expectNoQuestion();
   await expectTitles(TO_WATCH_READ, ["Little Women", "Little Women"]);
