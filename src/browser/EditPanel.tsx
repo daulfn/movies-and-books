@@ -10,12 +10,14 @@ interface Props {
   item: Item;
   isDone: boolean;
   changes: Changes;
+  /** I'm looking up where to watch it, so I want to see the answer. */
+  onLookUp(): void;
   /** I'm finished, and everything is saved. */
   onFinished(byEnter: boolean): void;
 }
 
 /** Every field I fill in. Each saves by itself when I leave it. */
-export function EditPanel({ item, isDone, changes, onFinished }: Props) {
+export function EditPanel({ item, isDone, changes, onLookUp, onFinished }: Props) {
   const form = useRef<HTMLDivElement>(null);
   const finishing = useFinishing(form, onFinished);
   const shared = { item, changes, ...finishing };
@@ -35,7 +37,7 @@ export function EditPanel({ item, isDone, changes, onFinished }: Props) {
           <ChoiceField {...shared} field="wouldRecommend" label="Would recommend" choices={["", "Yes", "No"]} />
         </>
       )}
-      <LookUpAgain item={item} changes={changes} />
+      <LookUpAgain item={item} changes={changes} onLookUp={onLookUp} />
       <p className="wide added">
         Date added: {new Date(item.dateAdded).toLocaleDateString("en-GB", { dateStyle: "long" })}
       </p>
