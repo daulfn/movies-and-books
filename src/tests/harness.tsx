@@ -377,7 +377,7 @@ export function addForm() {
 export const isAddFormOpen = () => inTab().queryByRole("region", { name: "Add an item" }) !== null;
 
 /** The plus at the top. */
-export const addNewButton = () => inTab().getByRole("button", { name: "Add new" });
+export const addNewButton = () => within(inTab().getByRole("banner")).getByRole("button", { name: "Add new" });
 
 /** Opens the Add form if it's closed, fills it in and clicks Add. Text is pasted, so long text is quick. */
 export async function add(fields: Record<string, string>) {
