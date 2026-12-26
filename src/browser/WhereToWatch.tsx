@@ -2,30 +2,19 @@ import { useState } from "react";
 import { COUNTRIES, countryName } from "../shared/countries.ts";
 import type { Item } from "../shared/types.ts";
 import type { Changes } from "./changes.ts";
-import { Icon } from "./Icon.tsx";
 
 const day = (date: string) => new Date(date).toLocaleDateString("en-GB", { dateStyle: "long" });
 
 interface Props {
+  id: string;
   item: Item;
   isOpen: boolean;
-  onToggle(isOpen: boolean): void;
 }
 
-/** Only for movies. Without a match in TMDB, the app can't know. */
-export function WhereToWatch({ item: { tmdb }, isOpen, onToggle }: Props) {
-  if (!tmdb.match) return <p className="watch-unknown">Where to watch: unknown</p>;
+/** The box that the card's “Where to watch” button opens. */
+export function WhereToWatch({ id, item: { tmdb }, isOpen }: Props) {
   return (
-    <details
-      aria-label="Where to watch"
-      className="watch"
-      open={isOpen}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
-    >
-      <summary>
-        Where to watch
-        <Icon name="down" />
-      </summary>
+    <div role="group" aria-label="Where to watch" id={id} className="watch" hidden={!isOpen}>
       <dl>
         {tmdb.whereToWatch.map(({ country, services, checked }) => (
           <div key={country}>
@@ -43,7 +32,7 @@ export function WhereToWatch({ item: { tmdb }, isOpen, onToggle }: Props) {
           JustWatch
         </a>
       </p>
-    </details>
+    </div>
   );
 }
 

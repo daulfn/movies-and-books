@@ -305,9 +305,13 @@ export async function checked() {
 }
 
 /** One of the lines in an item's card about where to watch it, e.g. "United Kingdom". */
+/** The box that the "Where to watch" button opens, whether it's open or not. */
+export function watchBox(title: string, list: ListName = TO_WATCH_READ): HTMLElement {
+  return within(row(title, list)).getByLabelText("Where to watch", { selector: "[role=group]" });
+}
+
 export function whereToWatch(title: string, country: string): string {
-  const region = within(row(title)).getByRole("group", { name: "Where to watch" });
-  return within(region).getByText(country, { selector: "dt" }).parentElement!.textContent;
+  return within(watchBox(title)).getByText(country, { selector: "dt" }).parentElement!.textContent;
 }
 
 // --- What I do ---

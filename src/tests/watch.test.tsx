@@ -1,8 +1,8 @@
 import { waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  app, card, checked, click, clock, DONE, edit, expectMessage, expectTitles, givenMatched, markDone, openTab, row, tmdb,
-  user, whereToWatch,
+  app, card, checked, click, clock, DONE, edit, expectMessage, expectTitles, given, givenMatched, markDone, openTab, row,
+  tmdb, user, watchBox, whereToWatch,
 } from "./harness.tsx";
 import { BUDAPEST, type Entry, HEAT } from "./pretend-tmdb.ts";
 
@@ -30,7 +30,7 @@ test("WATCH-1: Three countries", async () => {
   expect(whereToWatch("Heat", "United Kingdom")).toBe("United Kingdom Netflix · checked 18 December 2026");
   expect(whereToWatch("Heat", "Spain")).toBe("Spain not found · checked 18 December 2026");
   expect(whereToWatch("Heat", "Bulgaria")).toBe("Bulgaria not found · checked 18 December 2026");
-  const countries = within(row("Heat")).getByRole("group", { name: "Where to watch" }).querySelectorAll("dt");
+  const countries = watchBox("Heat").querySelectorAll("dt");
   expect([...countries].map((name) => name.textContent)).toEqual(["United Kingdom", "Spain", "Bulgaria"]);
 });
 
@@ -88,7 +88,8 @@ test("WATCH-4: Refresh fails", async () => {
 test("WATCH-5: JustWatch is credited", async () => {
   await givenMatched(HEAT);
   await openTab();
-  const results = within(within(row("Heat")).getByRole("group", { name: "Where to watch" }));
+  await click("Heat", "Where to watch");
+  const results = within(watchBox("Heat"));
   expect(results.getByRole("link", { name: "JustWatch" }).getAttribute("href")).toBe("https://www.justwatch.com/");
 });
 
@@ -187,42 +188,54 @@ test("copies kept for undo don't keep TMDB's details longer than 6 months either
 });
 
 // Asked for by Daniela on 2026-12-27
-test("where to watch is folded away until I click it, one card at a time", async () => {
+test("the Where to watch button opens and closes a box, one card at a time", async () => {
   await givenMatched(HEAT);
   await givenMatched(BUDAPEST);
   await openTab();
-  const fold = (title: string) => within(row(title)).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
-  expect(fold("Heat").open).toBe(false);
-  expect(fold(BUDAPEST.title).open).toBe(false);
+  const button = () => within(row("Heat")).getByRole("button", { name: "Where to watch" });
+  expect(watchBox("Heat").hidden).toBe(true);
+  expect(watchBox(BUDAPEST.title).hidden).toBe(true);
+  expect(button().getAttribute("aria-expanded")).toBe("false");
+  expect(button().getAttribute("aria-controls")).toBe(watchBox("Heat").id);
 
-  await user.click(within(fold("Heat")).getByText("Where to watch"));
-  await waitFor(() => expect(fold("Heat").open).toBe(true));
-  expect(fold(BUDAPEST.title).open).toBe(false);
+  await user.click(button());
+  expect(watchBox("Heat").hidden).toBe(false);
+  expect(watchBox(BUDAPEST.title).hidden).toBe(true);
+  expect(button().getAttribute("aria-expanded")).toBe("true");
 
-  await user.click(within(fold("Heat")).getByText("Where to watch"));
-  await waitFor(() => expect(fold("Heat").open).toBe(false));
+  await user.click(button());
+  expect(watchBox("Heat").hidden).toBe(true);
 });
 
-test("where to watch is on the Done list too, folded away", async () => {
+test("where to watch is on the Done list too, closed", async () => {
   await givenMatched(HEAT);
   await openTab();
   await markDone("Heat");
   await expectTitles(DONE, ["Heat"]);
-  const fold = within(row("Heat", DONE)).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
-  expect(fold.open).toBe(false);
-  expect(fold.textContent).toContain("Netflix, Apple TV");
+  expect(watchBox("Heat", DONE).hidden).toBe(true);
+  await click("Heat", "Where to watch", DONE);
+  expect(watchBox("Heat", DONE).hidden).toBe(false);
+  expect(watchBox("Heat", DONE).textContent).toContain("Netflix, Apple TV");
+});
+
+test("a card has no Where to watch button when there's nothing to open", async () => {
+  given({ title: "Unmatched" });
+  given({ title: "Piranesi", type: "Book" });
+  await openTab();
+  expect(card("Unmatched")).toContain("Where to watch: unknown");
+  expect(card("Piranesi")).not.toContain("Where to watch");
+  expect(within(row("Unmatched")).queryByRole("button", { name: "Where to watch" })).toBeNull();
 });
 
 test.each([
   ["looking it up again", () => click("Heat", "Refresh")],
   ["asking about another country", () => askAbout("Heat", "France")],
-])("%s unfolds where to watch, so I see the answer", async (_what, lookUp) => {
+])("%s opens where to watch, so I see the answer", async (_what, lookUp) => {
   await givenMatched(HEAT);
   await openTab();
   await click("Heat", "Edit");
   await lookUp();
-  const fold = within(row("Heat")).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
-  await waitFor(() => expect(fold.open).toBe(true));
+  await waitFor(() => expect(watchBox("Heat").hidden).toBe(false));
 });
 
 test("if only the year or the genre is from TMDB, each says where it came from", async () => {
