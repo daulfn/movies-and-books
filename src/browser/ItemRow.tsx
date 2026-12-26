@@ -3,10 +3,10 @@ import { useId, useRef, useState } from "react";
 import { shown } from "../shared/rules.ts";
 import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
-import { DoneForm } from "./DoneForm.tsx";
-import { EditPanel } from "./EditPanel.tsx";
+import { EditPanel, isDoneField } from "./EditPanel.tsx";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { JustDonePanel } from "./JustDonePanel.tsx";
 import { Poster } from "./Poster.tsx";
 import { useTyping } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
@@ -30,11 +30,19 @@ interface Props {
   isLast?: boolean;
   /** Moves the item straight to the top or bottom. */
   onMove?(place: "top" | "bottom"): void;
+  /** Marks it done. */
+  onMark?(): void;
+  /** I just marked it done, so its optional fields are open. */
+  isJustDone?: boolean;
+  /** I'm finished with those fields. */
+  onFinished?(isInForm: boolean): void;
   changes: Changes;
 }
 
-export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Props) {
-  const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
+export function ItemRow({
+  item, isDone, isFirst, isLast, onMove, onMark, isJustDone, onFinished, changes,
+}: Props) {
+  const [isEditing, setIsEditing] = useState(false);
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -44,7 +52,6 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
-  const markWords = `Mark as ${doneWord.toLowerCase()}`;
   const { label, match, genre: tmdbGenre, couldntUpdate } = item.tmdb;
   const year = shown(item, "year");
   const genre = shown(item, "genre");
@@ -59,6 +66,8 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   return (
     <li
       ref={setNodeRef}
+      // The keyboard comes back here after I mark the item above it done.
+      tabIndex={-1}
       className={isDragging ? "dragging" : undefined}
       style={transform ? { transform: `translateY(${transform.y}px)`, transition } : undefined}
     >
@@ -164,13 +173,8 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
         </div>
       )}
 
-      {open === "done form" ? (
-        <DoneForm
-          item={item}
-          markWords={markWords}
-          onCancel={() => setOpen("nothing")}
-          onFinish={(extras) => changes.markDone(item, extras)}
-        />
+      {isJustDone ? (
+        <JustDonePanel item={item} changes={changes} onFinished={(isInForm) => onFinished?.(isInForm)} />
       ) : (
         <div className="buttons">
           {isDone ? (
@@ -179,9 +183,9 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
               Move back to To watch / read
             </button>
           ) : (
-            <button type="button" className="mark" onClick={() => setOpen("done form")}>
+            <button type="button" className="mark" onClick={onMark}>
               <Icon name="check" />
-              {markWords}
+              Mark as {doneWord.toLowerCase()}
             </button>
           )}
           {hasWatch && (
@@ -200,31 +204,31 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           <div className="at-the-edge">
             <IconButton
               ref={editButton}
-              icon={open === "edit" ? "close" : "pencil"}
-              name={open === "edit" ? "Close" : "Edit"}
-              aria-expanded={open === "edit"}
-              onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
+              icon={isEditing ? "close" : "pencil"}
+              name={isEditing ? "Close" : "Edit"}
+              aria-expanded={isEditing}
+              onClick={() => setIsEditing(!isEditing)}
             />
             <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
           </div>
         </div>
       )}
-      {hasWatch && open !== "done form" && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
-      {open === "edit" ? (
+      {hasWatch && !isJustDone && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
+      {isEditing ? (
         <EditPanel
           item={item}
           isDone={isDone}
           changes={changes}
           onLookUp={() => setIsWatchOpen(true)}
-          onFinished={(byEnter) => {
-            setOpen("nothing");
+          onFinished={(isInForm) => {
+            setIsEditing(false);
             // So that the keyboard carries on from here.
-            if (byEnter) editButton.current?.focus();
+            if (isInForm) editButton.current?.focus();
           }}
         />
       ) : (
         unsaved
-          .filter(({ itemId }) => itemId === item.id)
+          .filter(({ itemId, field }) => itemId === item.id && !(isJustDone && isDoneField(field)))
           .map((text) => <UnsavedBox key={text.key} unsaved={text} />)
       )}
     </li>

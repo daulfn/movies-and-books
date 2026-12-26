@@ -30,6 +30,8 @@ export let tmdb: PretendTmdb;
 /** The animations played so far. jsdom can't play them, so they're only written down. */
 export let animations: { title: string; from: Keyframe }[] = [];
 export const motion = { reduced: false };
+/** Where the page scrolled to: a card's title, or how far down the page. jsdom can't scroll, so it's only written down. */
+export let scrolls: (string | number)[] = [];
 
 beforeEach(async () => {
   animations = [];
@@ -39,6 +41,11 @@ beforeEach(async () => {
     animations.push({ title: this.querySelector("h3")!.textContent, from: from! });
     return { cancel() {} } as Animation;
   };
+  scrolls = [];
+  Element.prototype.scrollIntoView = function () {
+    scrolls.push(this.querySelector("h3")!.textContent);
+  };
+  window.scrollTo = ((to: ScrollToOptions) => void scrolls.push(to.top!)) as typeof window.scrollTo;
   window.matchMedia = () => ({ matches: motion.reduced }) as MediaQueryList;
   folder = mkdtempSync(join(tmpdir(), "movies-and-books-test-"));
   mkdirSync(join(folder, "My Drive"));
@@ -454,16 +461,23 @@ export async function dragPast(title: string, end: "top" | "bottom") {
   await dragBy(title, (from, count) => (end === "top" ? -(from + 1) : count - from) * ROW_HEIGHT);
 }
 
-/** Marks an item done. "Mark as watched" opens the date and rating form, and again finishes. */
-export async function markDone(
-  title: string,
-  extras: Record<string, string> = {},
-  button = "Mark as watched",
-) {
+/** Clicks "Mark as watched". The optional fields are then open on Done. */
+export async function mark(title: string, button = "Mark as watched") {
   await click(title, button);
-  const form = within(within(row(title)).getByRole("form"));
+  return justDone(title);
+}
+
+/** The optional fields that show right after I mark an item done. */
+export async function justDone(title: string) {
+  await waitFor(() => expect(titles(DONE)).toContain(title));
+  return within(await within(row(title, DONE)).findByRole("group", { name: /^Date, rating/ }));
+}
+
+/** Marks an item done, fills in the optional fields, and clicks OK. */
+export async function markDone(title: string, extras: Record<string, string> = {}, button?: string) {
+  const fields = await mark(title, button);
   for (const [label, text] of Object.entries(extras)) {
-    const field = form.getByLabelText(label);
+    const field = fields.getByLabelText(label);
     if (field instanceof HTMLSelectElement) {
       await user.selectOptions(field, text);
     } else {
@@ -471,7 +485,8 @@ export async function markDone(
       await user.type(field, text);
     }
   }
-  await user.click(form.getByRole("button", { name: button }));
+  await user.click(fields.getByRole("button", { name: "OK" }));
+  await settled();
 }
 
 /** Opens Edit, replaces the text of one field, and stays in the field. */

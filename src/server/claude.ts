@@ -286,11 +286,13 @@ export class ClaudeActions {
     if (!found) return GONE;
     const { item, seen } = found;
     if (seen.list === "Done") return this.#withItem(id, notSaved(`${item.title} is already on Done.`));
-    // What it has from an earlier time stays, unless I give something new (REQ-DONE-4).
-    const { dateWatchedRead = item.dateWatchedRead, rating = item.rating ?? "", wouldRecommend = item.wouldRecommend } = request;
-    if (!isWouldRecommend(wouldRecommend)) throw new BadRequest("wouldRecommend: Yes or No");
-    const extras = { dateWatchedRead: text(dateWatchedRead), rating: String(rating), wouldRecommend };
-    const outcome = this.#myList.markDone(id, extras, from);
+    const { dateWatchedRead, rating, wouldRecommend } = request;
+    if (wouldRecommend !== undefined && !isWouldRecommend(wouldRecommend)) throw new BadRequest("wouldRecommend: Yes or No");
+    const outcome = this.#myList.markDone(id, {
+      dateWatchedRead: dateWatchedRead === undefined ? undefined : text(dateWatchedRead),
+      rating: rating === undefined ? undefined : String(rating),
+      wouldRecommend,
+    }, from);
     return this.#finish(outcome, id, change);
   }
 

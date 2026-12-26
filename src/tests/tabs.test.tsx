@@ -170,7 +170,7 @@ test("the card I'm typing in stays put when the item is marked done elsewhere, a
 test.each([
   ["Move to top", () => click("Heat", "Move to top")],
   ["Delete", () => click("Heat", "Delete")],
-  ["Watched", () => markDone("Heat", { Rating: "3" })],
+  ["Mark as watched", () => click("Heat", "Mark as watched")],
 ])("%s isn't made when the item was marked done elsewhere", async (_button, change) => {
   givenItems("A", "Heat");
   const tab1 = await openTab({ behind: true });

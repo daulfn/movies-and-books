@@ -6,13 +6,14 @@ import type { Result } from "./changes.ts";
 const ON_TOP = ".backdrop, .messages";
 
 /**
- * Closes the Edit form when I'm finished: I pressed Enter, or clicked outside the
- * card (REQ-EDIT-8). It waits until what I typed is saved. If it isn't, the form stays open.
+ * Closes a form on a card when I'm finished: I pressed Enter or OK in it, or clicked
+ * outside the card (REQ-EDIT-8, REQ-DONE-3). It waits until what I typed is saved. If it
+ * isn't, the form stays open.
  */
-export function useFinishing(form: RefObject<HTMLElement | null>, close: (byEnter: boolean) => void) {
+export function useFinishing(form: RefObject<HTMLElement | null>, close: (isInForm: boolean) => void) {
   /** For each field: the edit that's being saved, or that couldn't be, so its text is only on screen. */
   const unfinished = useRef(new Map<string, Promise<Result>>());
-  /** The edits made since I pressed Enter or the mouse button. Null when I'm not finishing. */
+  /** The edits made since I pressed Enter, OK or the mouse button. Null when I'm not finishing. */
   const finishing = useRef<Promise<Result>[] | null>(null);
 
   function track(field: string, edit: Promise<Result>) {
@@ -23,7 +24,7 @@ export function useFinishing(form: RefObject<HTMLElement | null>, close: (byEnte
     });
   }
 
-  /** `clicked`: what I clicked outside the card, if I didn't press Enter. */
+  /** `clicked`: what I clicked outside the card, if I didn't finish in the form. */
   async function closeIfSaved(clicked: Element | null) {
     const edits = [...(finishing.current ?? []), ...unfinished.current.values()];
     finishing.current = null;
@@ -34,7 +35,7 @@ export function useFinishing(form: RefObject<HTMLElement | null>, close: (byEnte
   }
 
   /** `leave` makes the field save what I typed. */
-  function finishByEnter(leave: () => void) {
+  function finish(leave: () => void) {
     finishing.current = [];
     leave();
     void closeIfSaved(null);
@@ -60,7 +61,7 @@ export function useFinishing(form: RefObject<HTMLElement | null>, close: (byEnte
     };
   }, []);
 
-  return { track, finishByEnter };
+  return { track, finish };
 }
 
 /** When a form above it closes, what I clicked would move up, maybe off the screen. So scroll along with it. */

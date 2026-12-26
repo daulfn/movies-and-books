@@ -46,7 +46,7 @@ test("CHAT-2: What's next", async () => {
 test("CHAT-3: Mark done", async () => {
   givenBooks("A");
   const answer = await claudeChanges("mark_done", "A", { rating: 4 });
-  expect(answer.item).toMatchObject({ list: DONE, rating: 4 });
+  expect(answer.item).toMatchObject({ list: DONE, rating: 4, dateWatchedRead: "18 December 2026" });
   expect(await claudeSees(TO_WATCH_READ)).toEqual([]);
   expect(await claudeSees(DONE)).toEqual(["A"]);
 });
@@ -442,6 +442,16 @@ test("none of the matches is right", async () => {
   expect(questions(answer.ask)).toEqual(["“Heat” is already on Done. Do you still want to add it?"]);
 });
 
+// Covers REQ-CHAT-3, REQ-DONE-3
+test("a day I tell Claude is saved the way the calendar saves it", async () => {
+  givenBooks("A");
+  const done = await claudeChanges("mark_done", "A", { dateWatchedRead: "2026-12-05" });
+  expect(done.item!.dateWatchedRead).toBe("5 December 2026");
+  const { id, version } = done.item!;
+  const edited = await claude("edit_item", { id, version, field: "dateWatchedRead", value: "2026-11-30" });
+  expect(edited.item!.dateWatchedRead).toBe("30 November 2026");
+});
+
 // Covers REQ-DONE-3, REQ-DONE-4, CON-10
 test("marking done through Claude keeps what's there, unless I give something new", async () => {
   const [id] = givenBooks("A");
@@ -449,7 +459,8 @@ test("marking done through Claude keeps what's there, unless I give something ne
   const back = await claudeChanges("move_back", "A");
   expect(back.item).not.toHaveProperty("rating");
   const again = await claudeChanges("mark_done", "A", { rating: 5 });
-  expect(again.item).toMatchObject({ rating: 5, dateWatchedRead: "in May", wouldRecommend: "Yes" });
+  // Except the date: this time it's today's.
+  expect(again.item).toMatchObject({ rating: 5, dateWatchedRead: "18 December 2026", wouldRecommend: "Yes" });
 
   // It's already done, so there's nothing to do.
   const twice = await claude("mark_done", { ...again.item });

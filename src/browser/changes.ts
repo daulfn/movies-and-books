@@ -1,5 +1,5 @@
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Item, Lists, NewItem, Outcome, Place,
+  ConfirmableQuestion, EditableField, Item, Lists, NewItem, Outcome, Place,
 } from "../shared/types.ts";
 import { FUTURE_YEAR_QUESTION, withMoved } from "../shared/rules.ts";
 import { type Api, NotSaved } from "./api.ts";
@@ -271,13 +271,11 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
 
     editWhileClosing: api.editWhileClosing,
 
-    markDone: (item: Item, extras: DoneExtras) =>
+    markDone: (item: Item) =>
       change(`${item.id}`, async () => {
-        const outcome = await api.markDone(item.id, extras, placeVersion(item));
+        const outcome = await api.markDone(item.id, placeVersion(item));
         show(outcome.lists);
         if (outcome.result === "changed elsewhere") return changedElsewhere(`${item.id}`, item.title);
-        if (outcome.result !== "saved") return "not made";
-        say(`${item.id}`, outcome.messages);
         return "saved";
       }),
 

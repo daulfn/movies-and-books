@@ -11,7 +11,7 @@ import { freeBytesNextTo, isDiskFull, openDatabase } from "./database.ts";
 import {
   BadRequest, confirmed, country, editedField, match, newItem, number, numbers, partOf, place, text,
 } from "./input.ts";
-import { type From, isWouldRecommend, MyList } from "./my-list.ts";
+import { type From, MyList } from "./my-list.ts";
 import { Posters } from "./posters.ts";
 import { Stopped, type Tmdb } from "./tmdb.ts";
 
@@ -175,13 +175,8 @@ function handle({ myList, checks, claude }: Program, request: string, body: Reco
       ));
     case "DELETE":
       return myList.delete(id, from());
-    case "POST done": {
-      const { wouldRecommend } = body;
-      if (!isWouldRecommend(wouldRecommend)) throw new BadRequest("wouldRecommend");
-      return myList.markDone(id, {
-        dateWatchedRead: text(body.dateWatchedRead), rating: text(body.rating), wouldRecommend,
-      }, from());
-    }
+    case "POST done":
+      return myList.markDone(id, {}, from());
     case "POST move-back":
       return myList.moveBack(id, confirmed(body), from());
     case "POST move":

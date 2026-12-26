@@ -1,9 +1,12 @@
-import { within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, click, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
-  markDone, openTab, row, settled, TO_WATCH_READ, user,
+  add, addNewButton, answer, click, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
+  justDone, mark, markDone, openTab, row, scrolls, settled, titles, TO_WATCH_READ, user,
 } from "./harness.tsx";
+
+/** Whether the optional fields are open on an item I just marked done. */
+const isOpen = (title: string) => within(row(title, DONE)).queryByRole("button", { name: "OK" }) !== null;
 
 /** What the row shows for a label such as "Rating". Null if it isn't shown at all. */
 function shown(title: string, label: string) {
@@ -29,7 +32,7 @@ test("DONE-2: Done with no extras", async () => {
   await markDone("A");
   await expectTitles(DONE, ["A"]);
   await expectTitles(TO_WATCH_READ, []);
-  expect(shown("A", "Date watched / read")).toBeNull();
+  expect(shown("A", "Date watched / read")).toBe("18 December 2026");
   expect(shown("A", "Rating")).toBeNull();
   expect(shown("A", "Would recommend")).toBeNull();
 });
@@ -49,10 +52,14 @@ test("DONE-3: Move back to To watch / read", async () => {
 test.each(["0", "6"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rating) => {
   given({ title: "A", recommender: "Anna" });
   await openTab();
-  await markDone("A", { Rating: rating });
-  await expectTitles(DONE, ["A"]);
-  expect(shown("A", "Rating")).toBeNull();
+  const fields = await mark("A");
+  await user.type(fields.getByLabelText("Rating"), rating);
+  await user.click(fields.getByRole("button", { name: "OK" }));
   await expectMessage("The rating must be 1 to 5.");
+  expect(titles(DONE)).toEqual(["A"]);
+  expect(shown("A", "Rating")).toBeNull();
+  // It stays open, so I can correct it.
+  expect((await justDone("A")).getByLabelText<HTMLInputElement>("Rating").value).toBe("");
 });
 
 // Covers REQ-DONE-4
@@ -64,15 +71,47 @@ test("DONE-7: A moved-back item keeps its rating, hidden", async () => {
   expect(within(row("Heat")).queryByText("Rating")).toBeNull();
   await click("Heat", "Edit");
   expect(within(row("Heat")).queryByLabelText("Rating")).toBeNull();
-  await click("Heat", "Mark as watched");
-  const form = within(within(row("Heat")).getByRole("form"));
-  const rating = form.getByLabelText<HTMLInputElement>("Rating");
+  const fields = await mark("Heat");
+  const rating = fields.getByLabelText<HTMLInputElement>("Rating");
   expect(rating.value).toBe("4");
   await user.clear(rating);
   await user.type(rating, "5");
-  await user.click(form.getByRole("button", { name: "Mark as watched" }));
-  await expectTitles(DONE, ["Heat"]);
+  await user.click(fields.getByRole("button", { name: "OK" }));
+  await settled();
   expect(shown("Heat", "Rating")).toBe("5");
+});
+
+// Covers REQ-DONE-2, REQ-DONE-3
+test("DONE-8: One click is enough", async () => {
+  given({ title: "A" });
+  given({ title: "B" });
+  given({ title: "C" }, DONE);
+  await openTab();
+  await click("A", "Mark as watched");
+  await expectTitles(DONE, ["C", "A"]);
+  await closeTab();
+  await openTab();
+  await expectTitles(TO_WATCH_READ, ["B"]);
+  await expectTitles(DONE, ["C", "A"]);
+  expect(shown("A", "Date watched / read")).toBe("18 December 2026");
+});
+
+// Covers REQ-DONE-3
+test("DONE-9: Another date, or none", async () => {
+  given({ title: "Heat" });
+  await openTab();
+  const fields = await mark("Heat");
+  const date = fields.getByLabelText<HTMLInputElement>("Date watched / read");
+  expect(date.type).toBe("date");
+  expect(date.value).toBe("2026-12-18");
+  expect(shown("Heat", "Date watched / read")).toBe("18 December 2026");
+  fireEvent.change(date, { target: { value: "2026-12-20" } });
+  await user.click(fields.getByRole("button", { name: "OK" }));
+  await settled();
+  expect(shown("Heat", "Date watched / read")).toBe("20 December 2026");
+  await edit("Heat", "Date watched / read", "", DONE);
+  await settled();
+  expect(shown("Heat", "Date watched / read")).toBeNull();
 });
 
 // --- Requirements without an example of their own ---
@@ -92,19 +131,95 @@ test.each([
   expect(within(row("A", DONE)).getByText(word)).toBeTruthy();
 });
 
-// Covers REQ-EDIT-3
-test("closing the tab before I finish marking done changes nothing", async () => {
+// Covers REQ-DONE-3, REQ-EDIT-3
+test("closing the tab right after marking done saves what I was typing", async () => {
   given({ title: "Heat" });
   await openTab();
-  await click("Heat", "Mark as watched");
-  await user.type(within(within(row("Heat")).getByRole("form")).getByLabelText("Rating"), "4");
+  const fields = await mark("Heat");
+  await user.type(fields.getByLabelText("Rating"), "4");
   await closeTab();
   await openTab();
+  await expectTitles(DONE, ["Heat"]);
+  expect(shown("Heat", "Rating")).toBe("4");
+});
+
+// Covers REQ-DONE-3
+test("the page goes to the item on Done, and OK goes back to where I was", async () => {
+  for (const title of ["A", "B", "C"]) given({ title });
+  await openTab();
+  window.scrollY = 700;
+  const fields = await mark("B");
+  expect(scrolls).toEqual(["B"]);
+  expect(document.activeElement).toBe(fields.getByLabelText("Date watched / read"));
+  await user.click(fields.getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(scrolls).toEqual(["B", 700]));
+  expect(isOpen("B")).toBe(false);
+  expect(document.activeElement).toBe(row("C"));
+  window.scrollY = 0;
+});
+
+// Covers REQ-DONE-3
+test("Enter closes the optional fields too, and saves what I typed", async () => {
+  given({ title: "Heat" });
+  await openTab();
+  const fields = await mark("Heat");
+  await user.type(fields.getByLabelText("Rating"), "4{Enter}");
+  await waitFor(() => expect(isOpen("Heat")).toBe(false));
+  expect(shown("Heat", "Rating")).toBe("4");
+  // To watch / read is empty now, so the keyboard goes to Add new.
+  expect(document.activeElement).toBe(addNewButton());
+});
+
+// Covers REQ-DONE-3
+test("clicking outside the card closes the optional fields, and the page stays where it is", async () => {
+  given({ title: "Heat" });
+  await openTab();
+  await mark("Heat");
+  await user.click(document.querySelector("h1")!);
+  await waitFor(() => expect(isOpen("Heat")).toBe(false));
+  expect(scrolls).toEqual(["Heat"]);
+  await expectTitles(DONE, ["Heat"]);
+});
+
+// Covers REQ-DONE-2
+test("a double click marks only one item", async () => {
+  given({ title: "A" });
+  given({ title: "B" });
+  await openTab();
+  await click("A", "Mark as watched");
+  await expectTitles(DONE, ["A"]);
+  await click("B", "Mark as watched");
+  await settled();
+  expect(titles(TO_WATCH_READ)).toEqual(["B"]);
+});
+
+// Covers REQ-DONE-4
+test("marking done again uses the new day's date", async () => {
+  givenDone(given({ title: "Heat" }), { rating: "4", dateWatchedRead: "1 January 2020" });
+  await openTab();
+  await click("Heat", "Move back to To watch / read", DONE);
   await expectTitles(TO_WATCH_READ, ["Heat"]);
-  await expectTitles(DONE, []);
-  await click("Heat", "Mark as watched");
-  const form = within(within(row("Heat")).getByRole("form"));
-  expect(form.getByLabelText<HTMLInputElement>("Rating").value).toBe("");
+  await markDone("Heat");
+  expect(shown("Heat", "Date watched / read")).toBe("18 December 2026");
+  expect(shown("Heat", "Rating")).toBe("4");
+});
+
+// Covers REQ-DONE-3
+test("a rough date from before the calendar stays until I pick another", async () => {
+  givenDone(given({ title: "Heat" }), { dateWatchedRead: "summer 2019" });
+  await openTab();
+  await click("Heat", "Edit", DONE);
+  const date = within(row("Heat", DONE)).getByLabelText<HTMLInputElement>("Date watched / read");
+  expect(date.value).toBe("");
+  expect(within(row("Heat", DONE)).getByText("Now: summer 2019")).toBeTruthy();
+  await user.click(date);
+  await user.tab();
+  await settled();
+  expect(shown("Heat", "Date watched / read")).toBe("summer 2019");
+  await edit("Heat", "Date watched / read", "2019-07-06", DONE);
+  await settled();
+  expect(shown("Heat", "Date watched / read")).toBe("6 July 2019");
+  expect(within(row("Heat", DONE)).queryByText(/^Now:/)).toBeNull();
 });
 
 // Covers REQ-DONE-3
@@ -114,19 +229,6 @@ test.each([1, 4, 5])("a rating of %i shows that many stars out of 5", async (rat
   const stars = within(row("Heat", DONE)).getByTitle(`Rating: ${rating} out of 5`);
   expect(stars.querySelectorAll(".icon")).toHaveLength(5);
   expect(stars.querySelectorAll(".given")).toHaveLength(rating);
-});
-
-test("Cancel closes the Mark as watched form and changes nothing", async () => {
-  given({ title: "Heat", recommender: "Anna" });
-  await openTab();
-  await click("Heat", "Mark as watched");
-  const form = within(within(row("Heat")).getByRole("form"));
-  await user.type(form.getByLabelText("Rating"), "4");
-  await user.click(form.getByRole("button", { name: "Cancel" }));
-  expect(within(row("Heat")).queryByRole("form")).toBeNull();
-  await settled();
-  await expectTitles(TO_WATCH_READ, ["Heat"]);
-  await expectTitles(DONE, []);
 });
 
 // Covers CON-10
@@ -145,14 +247,14 @@ test("a refused rating leaves the old rating, when editing and when marking done
 });
 
 // Covers REQ-DONE-3
-test("the date, rating and would recommend can be changed later, and any date is saved", async () => {
+test("the date, rating and would recommend can be changed later, and any day is saved", async () => {
   given({ title: "Heat" }, DONE);
   await openTab();
-  await edit("Heat", "Date watched / read", "sometime last summer", DONE);
+  await edit("Heat", "Date watched / read", "2031-01-01", DONE);
   await edit("Heat", "Rating", "3", DONE);
   await user.selectOptions(within(row("Heat", DONE)).getByLabelText("Would recommend"), "No");
   await settled();
-  expect(shown("Heat", "Date watched / read")).toBe("sometime last summer");
+  expect(shown("Heat", "Date watched / read")).toBe("1 January 2031");
   expect(shown("Heat", "Rating")).toBe("3");
   expect(shown("Heat", "Would recommend")).toBe("No");
 });

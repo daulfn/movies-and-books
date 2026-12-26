@@ -40,6 +40,7 @@ const confirmed = {
   items: { type: "string", enum: ["duplicate", "future year"] },
   description: "Only when \"how\" says so, after the user said yes to that question.",
 };
+const WHEN = "An exact day as YYYY-MM-DD, also for e.g. \"yesterday\". If it's rough, the user's own words, e.g. \"in May\".";
 const wouldRecommend = { type: "string", enum: ["", "Yes", "No"] };
 
 export const CLAUDE_ACTIONS = {
@@ -88,7 +89,7 @@ export const CLAUDE_ACTIONS = {
           "title", "type", "year", "genre", "recommender", "link", "notes", "dateWatchedRead", "rating", "wouldRecommend",
         ],
       },
-      value: { type: "string", description: `For type: ${TYPES.join(", ")}. For rating: 1 to 5. For wouldRecommend: Yes or No.` },
+      value: { type: "string", description: `For type: ${TYPES.join(", ")}. For rating: 1 to 5. For wouldRecommend: Yes or No. For dateWatchedRead: ${WHEN}` },
       confirmed, partOf,
     },
     required: ["id", "version", "field", "value"],
@@ -99,7 +100,7 @@ export const CLAUDE_ACTIONS = {
       "Moves an item to Done, because the user has watched or read it. Pass the date, rating and \"would recommend\" only if the user gave them, and don't ask for them.",
     properties: {
       id, version,
-      dateWatchedRead: { type: "string", description: "The date they watched or read it, in the user's own words." },
+      dateWatchedRead: { type: "string", description: `Only if the user said when. ${WHEN} Left out: today's date.` },
       rating: { type: "integer", description: "1 to 5." },
       wouldRecommend,
     },
