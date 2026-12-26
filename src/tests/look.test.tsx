@@ -23,10 +23,13 @@ test("my list comes first: the Add form is closed until I click Add new, and clo
   expect(titleField().value).toBe("");
 });
 
-test("after adding and answering, the keyboard is back on Add new", async () => {
+test("after adding, the keyboard is back on Add new, also when there was a question", async () => {
   await openTab();
   await add({ Title: "Piranesi", Type: "Book" });
-  await answer("Skip");
+  await settled();
+  expect(document.activeElement).toBe(addNewButton());
+  await add({ Title: "Piranesi", Type: "Book" });
+  await answer("Yes");
   await settled();
   expect(document.activeElement).toBe(addNewButton());
 });
@@ -67,7 +70,6 @@ test("closing the Add form asks nothing about a year in the future, but adding s
   expectNoQuestion();
   await add({});
   await answer("Yes");
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Dune: Part Three"]);
 });
 

@@ -1,7 +1,7 @@
 import { waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, answerRecommender, card, click, closeTab, DONE, drag, edit, editInOtherTab, expectMessage,
+  add, answer, card, click, closeTab, DONE, drag, edit, editInOtherTab, expectMessage,
   expectNoMessages, expectQuestion, expectTitles, expectUnsavedBox, given, givenDone, markDone, openTab, row, settled, switchTo,
   titles, TO_WATCH_READ, typeInField, user,
 } from "./harness.tsx";
@@ -196,23 +196,6 @@ test("deleting works when only the note was changed elsewhere", async () => {
   await click("Heat", "Delete");
   await expectTitles(TO_WATCH_READ, ["A"]);
   await expectMessage("Deleted Heat");
-});
-
-// Covers REQ-EDIT-6
-test("the answer to “Who recommended this?” doesn't replace one given in another tab", async () => {
-  const tab1 = await openTab({ behind: true });
-  await add({ Title: "Heat" });
-  await expectQuestion(/Who recommended this\?/);
-  const tab2 = await openTab();
-  await edit("Heat", "Recommended by", "Ben");
-  await settled();
-  switchTo(tab1);
-  await answerRecommender("Anna");
-  await expectMessage("Heat was changed elsewhere. Here's the latest.");
-  expect(card("Heat")).toContain("Recommended by Ben");
-  switchTo(tab2);
-  await tab2.catchUp();
-  expect(card("Heat")).toContain("Recommended by Ben");
 });
 
 // Covers REQ-EDIT-6

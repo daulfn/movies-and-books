@@ -42,7 +42,8 @@ function setUp(database: DatabaseSync) {
   if (version > LATEST) throw new Error("This list was saved by a newer version of the app. Update the app first.");
 
   // `position` orders both lists: To watch / read by my priority, Done by when
-  // I marked each item done. `times_asked` counts "Who recommended this?".
+  // I marked each item done. `times_asked` isn't used any more, and is always 0
+  // for new items.
   // `versions` is explained in shared/types.ts.
   // `changes` has each change's number, the tab it was made in, and the item
   // before and after it, for undo.

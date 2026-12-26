@@ -1,8 +1,8 @@
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import {
-  add, answer, answerRecommender, app, card, click, clickInMessage, clickUndoBar, DONE, drag, edit, expectMessage,
-  expectNoMessages, expectNoQuestion, expectQuestion, expectTitles, given, markDone, openTab, pressCmdZ, reopenTab, row,
+  add, answer, app, card, click, clickInMessage, clickUndoBar, DONE, drag, edit, expectMessage,
+  expectNoMessages, expectNoQuestion, expectTitles, given, markDone, openTab, pressCmdZ, reopenTab, row,
   settled, switchTo, titles, TO_WATCH_READ, typeInField, undoBar, user,
 } from "./harness.tsx";
 
@@ -12,22 +12,6 @@ function givenItems(...names: string[]) {
 
 /** Undo, with the button and then with the keys: each example allows both. */
 const WAYS = [["the Undo button", () => clickUndoBar("Undo")], ["Cmd+Z", () => pressCmdZ()]] as const;
-
-// Covers REQ-NUDGE-2
-test("NUDGE-7: Undo takes back the answer", async () => {
-  given({ title: "Past Lives" });
-  await openTab();
-  await markDone("Past Lives");
-  await answerRecommender("Anna");
-  await waitFor(() => expect(card("Past Lives", DONE)).toContain("Recommended by Anna"));
-  await clickUndoBar("Undo");
-  await expectTitles(TO_WATCH_READ, ["Past Lives"]);
-  expect(titles(DONE)).toEqual([]);
-  expect(card("Past Lives")).not.toContain("Recommended by");
-  await markDone("Past Lives");
-  await expectQuestion(/Who recommended this\?/);
-  await answer("Skip");
-});
 
 // Covers REQ-EDIT-5
 test.each(WAYS)("DONE-5: Undo right after marking done (%s)", async (_way, undo) => {
@@ -113,12 +97,10 @@ test.each(WAYS)("EDIT-5: Undo a reorder (%s)", async (_way, undo) => {
 test.each(WAYS)("EDIT-6: Undo an add (%s)", async (_way, undo) => {
   givenItems("A", "B");
   await openTab();
-  await add({ Title: "C" });
-  await answerRecommender("Ben");
+  await add({ Title: "C", "Recommended by": "Ben" });
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   await undo();
   await expectTitles(TO_WATCH_READ, ["A", "B"]);
-  // The answer to "Who recommended this?" comes back with it.
   await clickUndoBar("Redo");
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   expect(card("C")).toContain("Recommended by Ben");

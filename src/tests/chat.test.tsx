@@ -12,7 +12,6 @@ const givenBooks = (...titles: string[]) =>
   titles.map((title) => given({ title, type: "Book", recommender: "Anna" }));
 
 const FUTURE_YEAR = "This year is in the future. Are you sure?";
-const WHO = "Who recommended this?";
 
 const questions = (ask: { question: string }[] = []) => ask.map(({ question }) => question);
 
@@ -171,24 +170,19 @@ test("CHAT-15: Duplicate check uses the latest list", async () => {
   expect(questions(movie.ask)).toEqual(["Which one do you mean?"]);
   const { id, version } = movie.item!;
   const picked = await claude("pick_match", { id, version, match: "movie/524", partOf: movie.change });
-  expect(questions(picked.ask)).toEqual(["“Casino” is already on To watch / read. Do you still want to add it?", WHO]);
+  expect(questions(picked.ask)).toEqual(["“Casino” is already on To watch / read. Do you still want to add it?"]);
 });
 
-// Covers REQ-CHAT-1, REQ-NUDGE-1
-test("CHAT-16: The nudge through Claude", async () => {
+// Covers REQ-CHAT-1, REQ-CHAT-3
+test("Claude isn't told to ask who recommended an item, but saves it when I say", async () => {
   const added = await claude("add_item", { title: "Piranesi", type: "Book" });
-  expect(questions(added.ask)).toEqual([WHO]);
+  expect(questions(added.ask)).toEqual([]);
   expect(added.item!.recommender).toBeUndefined();
   const done = await claudeChanges("mark_done", "Piranesi");
-  expect(questions(done.ask)).toEqual([WHO]);
+  expect(questions(done.ask)).toEqual([]);
   const { id, version } = done.item!;
-  const answered = await claude("edit_item", { id, version, field: "recommender", value: "Anna", partOf: done.change });
-  expect(answered).toMatchObject({ change: done.change, item: { list: DONE, recommender: "Anna" } });
-
-  // The answer is part of marking it done, so they're undone together (REQ-NUDGE-2).
-  await claude("undo", { change: done.change });
-  expect((await claude("see_item", { id })).item).not.toHaveProperty("recommender");
-  expect(questions((await claudeChanges("mark_done", "Piranesi")).ask)).toEqual([WHO]);
+  const edited = await claude("edit_item", { id, version, field: "recommender", value: "Anna" });
+  expect(edited.item).toMatchObject({ list: DONE, recommender: "Anna" });
 });
 
 // Covers REQ-CHAT-8
@@ -426,15 +420,15 @@ test("Claude asks before TMDB's year replaces mine", async () => {
 });
 
 // Covers REQ-TITLE-5, REQ-TITLE-6, REQ-ADD-2
-test("a movie TMDB doesn't know, or can't check, is still added, with the questions in order", async () => {
+test("a movie TMDB doesn't know, or can't check, is still added, and a duplicate is asked about", async () => {
   const unknown = await claude("add_item", { title: "Home film" });
   expect(unknown.item!.label).toBe("can't find in TMDB");
   expect(unknown.tell![0]).toContain("isn't in TMDB");
-  expect(questions(unknown.ask)).toEqual([WHO]);
+  expect(questions(unknown.ask)).toEqual([]);
   tmdb.state = "unreachable";
   const unchecked = await claude("add_item", { title: "home film" });
   expect(unchecked.item!.label).toBe("not verified, TMDB unreachable");
-  expect(questions(unchecked.ask)).toEqual(["“Home film” is already on To watch / read. Do you still want to add it?", WHO]);
+  expect(questions(unchecked.ask)).toEqual(["“Home film” is already on To watch / read. Do you still want to add it?"]);
 });
 
 // Covers REQ-TITLE-3
@@ -442,10 +436,10 @@ test("none of the matches is right", async () => {
   tmdb.entries = [HEAT];
   given({ title: "Heat", recommender: "Anna" }, DONE);
   const added = await claude("add_item", { title: "Heat" });
-  expect(questions(added.ifNotPicked)).toEqual(["“Heat” is already on Done. Do you still want to add it?", WHO]);
+  expect(questions(added.ifNotPicked)).toEqual(["“Heat” is already on Done. Do you still want to add it?"]);
   const answer = await claude("pick_match", { ...added.item, match: "none", partOf: added.change });
   expect(answer.item!.label).toBe("can't find in TMDB");
-  expect(questions(answer.ask)).toEqual(["“Heat” is already on Done. Do you still want to add it?", WHO]);
+  expect(questions(answer.ask)).toEqual(["“Heat” is already on Done. Do you still want to add it?"]);
 });
 
 // Covers REQ-DONE-3, REQ-DONE-4, CON-10

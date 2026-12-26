@@ -71,17 +71,6 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
     return "changed elsewhere";
   }
 
-  async function askWhoRecommended(id: number, title: string, partOf: number, lists: Lists) {
-    const recommender = await ask<SimpleQuestion>({ kind: "recommender", text: "Who recommended this?", title });
-    if (recommender === null) return;
-    const item = find(lists, id);
-    const version = item ? fieldVersion(item, "recommender") : 0;
-    const outcome = await api.answerAsPartOf(id, "recommender", recommender, version, partOf);
-    show(outcome.lists);
-    if (outcome.result === "changed elsewhere") changedElsewhere(`${id}`, title);
-    else if (outcome.result === "saved") say(`${id} recommender`, outcome.messages);
-  }
-
   /** After a No to the duplicate question: the item was never added. */
   async function dontAdd(id: number, lists: Lists, changeNumber: number | null) {
     const added = find(lists, id);
@@ -156,8 +145,8 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
     }
   }
 
-  /** The questions come in this order: the match, its year, a duplicate, who recommended it (REQ-ADD-2). */
-  async function finishAdding(id: number, title: string, changeNumber: number, askRecommender: boolean) {
+  /** The questions come in this order: the match, its year, a duplicate (REQ-ADD-2). */
+  async function finishAdding(id: number, changeNumber: number) {
     const checked = await checkTitle(id, false, changeNumber);
     const { yearQuestion, duplicateQuestion } = checked;
     let { lists } = checked;
@@ -166,11 +155,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
       ({ lists } = outcome);
       show(lists);
     }
-    if (duplicateQuestion && !(await askYesNo(duplicateQuestion))) return dontAdd(id, lists, changeNumber);
-    const item = find(lists, id);
-    if (askRecommender && item && !item.recommender) {
-      await askWhoRecommended(id, item.title || title, changeNumber, lists);
-    }
+    if (duplicateQuestion && !(await askYesNo(duplicateQuestion))) await dontAdd(id, lists, changeNumber);
   }
 
   async function finishEditing(id: number, changeNumber: number) {
@@ -220,7 +205,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
 
     /**
      * `onAdded` runs once the item is on my list, before any questions about a
-     * movie, and before "Who recommended this?". `onAnswered` runs after those.
+     * movie. `onAnswered` runs after those.
      */
     add: (item: NewItem, confirmed: ConfirmableQuestion[], onAdded: () => void, onAnswered: () => void) =>
       change("add", async () => {
@@ -238,10 +223,8 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
         show(outcome.lists);
         onAdded();
         if (outcome.checkTitle) {
-          const { itemId, change: changeNumber, askWhoRecommended: askRecommender } = outcome;
-          inBackground(() => finishAdding(itemId, item.title.trim(), changeNumber!, askRecommender), onAnswered);
-        } else if (outcome.askWhoRecommended) {
-          await askWhoRecommended(outcome.itemId, item.title.trim(), outcome.change!, outcome.lists);
+          const { itemId, change: changeNumber } = outcome;
+          inBackground(() => finishAdding(itemId, changeNumber!), onAnswered);
         }
         return "saved";
       }),
@@ -295,7 +278,6 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
         if (outcome.result === "changed elsewhere") return changedElsewhere(`${item.id}`, item.title);
         if (outcome.result !== "saved") return "not made";
         say(`${item.id}`, outcome.messages);
-        if (outcome.askWhoRecommended) await askWhoRecommended(item.id, item.title, outcome.change!, outcome.lists);
         return "saved";
       }),
 

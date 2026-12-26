@@ -28,15 +28,12 @@ const TITLE_NEEDED = "A title is needed.";
 const RATING_REFUSED = "The rating must be 1 to 5.";
 const YEAR_NOT_A_NUMBER = "The year isn’t a whole number. It’s saved as you typed it.";
 
-const MOST_TIMES_ASKED = 2;
-
 /** How many changes can be undone at all, from every tab together. Each tab remembers its last 100. */
 const CHANGES_KEPT = 1_000;
 
 interface Row extends Item {
   isDone: 0 | 1;
   position: number;
-  timesAsked: number;
 }
 
 /** An item as it was before or after a change. `above`: the items above it on its list, from the top. */
@@ -114,7 +111,7 @@ export class MyList {
   }
 
   lists(): Lists {
-    const items = this.#rows().map(({ isDone, position: _position, timesAsked: _timesAsked, tmdb, ...item }) => ({
+    const items = this.#rows().map(({ isDone, position: _position, tmdb, ...item }) => ({
       isDone,
       item: { ...item, tmdb: { ...tmdb, poster: tmdb.poster && this.#isPosterSaved(tmdb.poster) ? tmdb.poster : null } },
     }));
@@ -131,8 +128,8 @@ export class MyList {
   }
 
   /**
-   * Adds the item at once, even if it's a duplicate or has no recommender, so
-   * it isn't lost if the questions are never answered (REQ-ADD-2).
+   * Adds the item at once, even if it's a duplicate, so it isn't lost if the
+   * questions are never answered (REQ-ADD-2).
    */
   add(newItem: NewItem, confirmed: ConfirmableQuestion[] = [], from: From = {}): Outcome {
     return this.#whole(() => {
@@ -145,35 +142,32 @@ export class MyList {
       if (isFutureYear(year, this.#now()) && !confirmed.includes("future year")) return this.#futureYear();
 
       const type = newItem.type ?? "Movie";
-      const recommender = clean("recommender", newItem.recommender);
       const tmdb = nothingFromTmdb(type);
       // For a movie, the question comes once its title is checked.
       const checkTitle = type === "Movie";
       const duplicates = checkTitle ? [] : this.#duplicates({ title, type, tmdb });
-      const askWhoRecommended = !recommender;
       const { lastInsertRowid } = this.#database
         .prepare(
           `INSERT INTO items (title, type, year, genre, recommender, link, notes, date_added, position, times_asked,
              tmdb)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         )
         .run(
-          title, type, year, clean("genre", newItem.genre), recommender, clean("link", newItem.link),
-          clean("notes", newItem.notes), this.#now().toISOString(), this.#bottom(), askWhoRecommended ? 1 : 0,
+          title, type, year, clean("genre", newItem.genre), clean("recommender", newItem.recommender),
+          clean("link", newItem.link), clean("notes", newItem.notes), this.#now().toISOString(), this.#bottom(),
           JSON.stringify(tmdb),
         );
       const id = Number(lastInsertRowid);
       const change = this.#record(from, "add", id, null, ["place"]);
       return {
         ...this.#saved(id, change, messages),
-        askWhoRecommended,
         checkTitle,
         duplicateQuestion: duplicates.length > 0 ? duplicateQuestion(duplicates, "add it") : null,
       };
     });
   }
 
-  /** `partOf`: the number of the change this belongs to, when it answers "Who recommended this?". */
+  /** `partOf`: the number of the change this belongs to, when it answers a question about that change. */
   edit(
     id: number, field: EditableField, text: string, confirmed: ConfirmableQuestion[] = [], from: From = {},
     partOf?: number,
@@ -443,21 +437,19 @@ export class MyList {
         messages.push(RATING_REFUSED);
         rating = row.rating;
       }
-      const askWhoRecommended = !row.recommender && row.timesAsked < MOST_TIMES_ASKED;
       const after = { dateWatchedRead: extras.dateWatchedRead, rating, wouldRecommend: extras.wouldRecommend };
       this.#database
         .prepare(
-          `UPDATE items SET is_done = 1, position = ?, times_asked = ?,
-             date_watched_read = ?, rating = ?, would_recommend = ? WHERE id = ?`,
+          `UPDATE items SET is_done = 1, position = ?, date_watched_read = ?, rating = ?, would_recommend = ?
+           WHERE id = ?`,
         )
         .run(
-          row.isDone ? row.position : this.#bottom(), row.timesAsked + (askWhoRecommended ? 1 : 0),
-          after.dateWatchedRead, after.rating, after.wouldRecommend, id,
+          row.isDone ? row.position : this.#bottom(), after.dateWatchedRead, after.rating, after.wouldRecommend, id,
         );
       const touched = (["dateWatchedRead", "rating", "wouldRecommend"] as const)
         .filter((field) => after[field] !== row[field]);
       const change = this.#record(from, "mark done", id, row, ["place", ...touched]);
-      return { ...this.#saved(id, change, messages), askWhoRecommended };
+      return this.#saved(id, change, messages);
     });
   }
 
@@ -602,20 +594,20 @@ export class MyList {
         .prepare(
           `INSERT INTO items (id, title, type, year, genre, recommender, link, notes, date_watched_read, rating,
              would_recommend, date_added, is_done, position, times_asked, versions, tmdb)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
         )
         .run(
           itemId, target.title, target.type, target.year, target.genre, target.recommender, target.link, target.notes,
           target.dateWatchedRead, target.rating, target.wouldRecommend, target.dateAdded, target.isDone,
-          this.#bottom(), target.timesAsked, JSON.stringify(target.versions), JSON.stringify(target.tmdb),
+          this.#bottom(), JSON.stringify(target.versions), JSON.stringify(target.tmdb),
         );
       this.#putBack(target);
     } else {
       for (const field of touched) if (field !== "place") this.#set(itemId, field, target[field]);
       if (touched.includes("place")) {
         this.#database
-          .prepare("UPDATE items SET is_done = ?, times_asked = ? WHERE id = ?")
-          .run(target.isDone, target.timesAsked, itemId);
+          .prepare("UPDATE items SET is_done = ? WHERE id = ?")
+          .run(target.isDone, itemId);
         this.#putBack(target);
       }
     }
@@ -718,7 +710,7 @@ export class MyList {
       .prepare(
         `SELECT id, title, type, year, genre, recommender, link, notes, date_watched_read AS dateWatchedRead,
            rating, would_recommend AS wouldRecommend, date_added AS dateAdded,
-           is_done AS isDone, position, times_asked AS timesAsked, versions, tmdb
+           is_done AS isDone, position, versions, tmdb
          FROM items ${where} ORDER BY position`,
       )
       .all(...values);
@@ -757,8 +749,8 @@ export class MyList {
 
   #saved(itemId: number, change: number | null = null, messages: string[] = []) {
     return {
-      result: "saved" as const, itemId, change, messages, askWhoRecommended: false, duplicateQuestion: null,
-      checkTitle: false, yearQuestion: null, lists: this.lists(),
+      result: "saved" as const, itemId, change, messages, duplicateQuestion: null, checkTitle: false,
+      yearQuestion: null, lists: this.lists(),
     };
   }
 
