@@ -1228,7 +1228,7 @@ Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
   4. Start the app and check the list.
 
   Anything changed after that backup is lost, but the replaced file is kept in case I need something from it. A restore also clears all undo history, in every tab and for Claude, and open tabs reload with the restored list.
-- `CON-9` **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and I don't merge a change unless they pass. GitHub can’t block failing merges on a private repository without a paid plan, so nothing blocks a merge: I just don’t merge a change that fails.
+- `CON-9` **Every change is checked automatically:** type checker, linter and tests run on every push via GitHub Actions, and GitHub blocks merging a change into `main` unless they pass.
 - `CON-10` **Limits**, to catch mistakes such as pasting a whole web page into a note: title 300 characters, recommender 100, genre 100, link 2,000, notes 10,000 (about 1,500 words). Text that is too long is cut to the limit, the rest of the change is saved, and the app warns me about the limit. A rating outside 1 to 5 is refused: the rest of the change is saved, and the app says the rating must be 1 to 5. If the item already had a rating, that rating stays. A title over 300 characters is cut like any other field; only a blank title stops Add. The year is saved as I type it, with no earliest year, because books can be very old; if it isn’t a whole number, the app warns me but keeps it. If I type a year after the current year, the app asks when I leave the field: "This year is in the future. Are you sure?" Yes → the year is saved (e.g. a movie that's still being made). No → it isn't saved, and I can correct it. Years filled in from TMDB aren't asked about. No limit on the number of items. If the disk fills up, the app says it couldn't save and keeps everything already saved.
 
 ## 7. Build plan
@@ -1269,7 +1269,7 @@ Nothing left to find out.
 
 5) **TMDB terms of use.** Decided: read. They allow this app, free, for personal non-commercial use, if the app credits TMDB and keeps no TMDB data longer than 6 months. Both are in `REQ-WATCH-6`. They don't allow using TMDB with AI apps, which chatting with Claude (slice 3) does. Daniela accepted this risk on 25 December 2026.
 
-6. **Blocking failing merges.** Decided: checked, and GitHub can’t do it on a private repository without a paid plan. No paid plan: the checks still run on every push, and I just don’t merge a change that fails (`CON-9`).
+6. **Blocking failing merges.** Decided: yes. The repository is public since 26 December 2026, so GitHub can do it for free. A change can't be merged until its checks pass (`CON-9`).
 
 7) **Editing done details.** Decided: yes. The date I watched it, the rating and "would recommend" are in the 3.1 field table, and I can change them later like any field I fill in; the rating stays 1 to 5.
 8) **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-3`).
