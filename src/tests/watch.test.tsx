@@ -1,7 +1,8 @@
 import { waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  app, card, checked, click, clock, edit, expectMessage, givenMatched, openTab, row, tmdb, user, whereToWatch,
+  app, card, checked, click, clock, DONE, edit, expectMessage, expectTitles, givenMatched, markDone, openTab, row, tmdb,
+  user, whereToWatch,
 } from "./harness.tsx";
 import { BUDAPEST, type Entry, HEAT } from "./pretend-tmdb.ts";
 
@@ -202,11 +203,24 @@ test("where to watch is folded away until I click it, one card at a time", async
   await waitFor(() => expect(fold("Heat").open).toBe(false));
 });
 
-test("looking it up again unfolds where to watch, so I see the answer", async () => {
+test("where to watch is on the Done list too, folded away", async () => {
+  await givenMatched(HEAT);
+  await openTab();
+  await markDone("Heat");
+  await expectTitles(DONE, ["Heat"]);
+  const fold = within(row("Heat", DONE)).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
+  expect(fold.open).toBe(false);
+  expect(fold.textContent).toContain("Netflix, Apple TV");
+});
+
+test.each([
+  ["looking it up again", () => click("Heat", "Refresh")],
+  ["asking about another country", () => askAbout("Heat", "France")],
+])("%s unfolds where to watch, so I see the answer", async (_what, lookUp) => {
   await givenMatched(HEAT);
   await openTab();
   await click("Heat", "Edit");
-  await click("Heat", "Refresh");
+  await lookUp();
   const fold = within(row("Heat")).getByRole<HTMLDetailsElement>("group", { name: "Where to watch" });
   await waitFor(() => expect(fold.open).toBe(true));
 });

@@ -119,6 +119,28 @@ test("closing the tab before I finish marking done changes nothing", async () =>
   expect(form.getByLabelText<HTMLInputElement>("Rating").value).toBe("");
 });
 
+// Covers REQ-DONE-3
+test.each([1, 4, 5])("a rating of %i shows that many stars out of 5", async (rating) => {
+  givenDone(given({ title: "Heat", recommender: "Anna" }), { rating: String(rating) });
+  await openTab();
+  const stars = within(row("Heat", DONE)).getByTitle(`Rating: ${rating} out of 5`);
+  expect(stars.querySelectorAll(".icon")).toHaveLength(5);
+  expect(stars.querySelectorAll(".given")).toHaveLength(rating);
+});
+
+test("Cancel closes the Mark as watched form and changes nothing", async () => {
+  given({ title: "Heat", recommender: "Anna" });
+  await openTab();
+  await click("Heat", "Mark as watched");
+  const form = within(within(row("Heat")).getByRole("form"));
+  await user.type(form.getByLabelText("Rating"), "4");
+  await user.click(form.getByRole("button", { name: "Cancel" }));
+  expect(within(row("Heat")).queryByRole("form")).toBeNull();
+  await settled();
+  await expectTitles(TO_WATCH_READ, ["Heat"]);
+  await expectTitles(DONE, []);
+});
+
 // Covers CON-10
 test("a refused rating leaves the old rating, when editing and when marking done again", async () => {
   givenDone(given({ title: "Heat", recommender: "Anna" }), { rating: "4" });
