@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { shown } from "../shared/rules.ts";
 import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
@@ -52,6 +52,9 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   const isSameSource = year.text && genre.text && year.from === genre.from;
   /** Folded away until I want to know, so I can choose what to watch first. */
   const [isWatchOpen, setIsWatchOpen] = useState(false);
+  const watchId = useId();
+  // Without a match in TMDB, the app can't know where to watch it.
+  const hasWatch = item.type === "Movie" && match !== null;
 
   return (
     <li
@@ -112,7 +115,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
           These details are more than 6 months old. TMDB couldn't be reached to update them.
         </p>
       )}
-      {item.type === "Movie" && <WhereToWatch item={item} isOpen={isWatchOpen} onToggle={setIsWatchOpen} />}
+      {item.type === "Movie" && !hasWatch && <p className="watch-unknown">Where to watch: unknown</p>}
       {item.link && (
         <p className="link">
           {address ? (
@@ -181,17 +184,32 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
               {markWords}
             </button>
           )}
-          <IconButton
-            ref={editButton}
-            icon={open === "edit" ? "close" : "pencil"}
-            name={open === "edit" ? "Close" : "Edit"}
-            className="at-the-edge"
-            aria-expanded={open === "edit"}
-            onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
-          />
-          <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
+          {hasWatch && (
+            <button
+              type="button"
+              className="where"
+              aria-expanded={isWatchOpen}
+              aria-controls={watchId}
+              onClick={() => setIsWatchOpen(!isWatchOpen)}
+            >
+              <Icon name="tv" />
+              Where to watch
+              <Icon name="down" />
+            </button>
+          )}
+          <div className="at-the-edge">
+            <IconButton
+              ref={editButton}
+              icon={open === "edit" ? "close" : "pencil"}
+              name={open === "edit" ? "Close" : "Edit"}
+              aria-expanded={open === "edit"}
+              onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
+            />
+            <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
+          </div>
         </div>
       )}
+      {hasWatch && open !== "done form" && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
       {open === "edit" ? (
         <EditPanel
           item={item}
