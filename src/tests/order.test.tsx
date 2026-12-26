@@ -78,7 +78,7 @@ test("ORDER-7: Straight to the top or bottom", async () => {
 function moveButtons(title: string) {
   return within(row(title))
     .queryAllByRole("button", { name: /^Move to/ })
-    .map((button) => button.textContent);
+    .map((button) => button.getAttribute("aria-label"));
 }
 
 // Covers REQ-ORDER-2

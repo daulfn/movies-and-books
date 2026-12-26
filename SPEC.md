@@ -13,7 +13,7 @@ Each term below means exactly this everywhere in the spec, the tests and the cod
 | **Item** | One movie, book, video, podcast or other thing on my list. | (not shown) |
 | **Type** | What kind of item it is: Movie (a movie or TV show), Book, Video, Podcast or Other (3.1). | The type's name |
 | **To watch / read** | The list of items I haven't done yet, in my priority order. | To watch / read |
-| **Done** | I've finished the item: watched or read it. The format doesn't matter: watching includes listening, and listening to an audiobook counts as reading. Also the name of the list of done items. | The button says the type's own word: Watched (Movie, Video, Podcast), Read (Book), Done (Other) |
+| **Done** | I've finished the item: watched or read it. The format doesn't matter: watching includes listening, and listening to an audiobook counts as reading. Also the name of the list of done items. | The button says what it does: Mark as watched (Movie, Video, Podcast), Mark as read (Book), Mark as done (Other) |
 | **Recommender** | The person or source who recommended the item, e.g. "Anna". | Recommended by Anna |
 | **Nudge** | The app asking "Who recommended this?" when an item has no recommender (3.4). | Who recommended this? |
 | **Slice** | One step of the build: a small, working piece of the app, finished and tested before the next starts (section 7). | (not shown) |

@@ -1,23 +1,27 @@
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f6f4ef, #191817);
-  --card: light-dark(#ffffff, #242321);
-  --text: light-dark(#23211d, #ece9e2);
-  --muted: light-dark(#6a655b, #a7a196);
-  --line: light-dark(#dcd7cb, #3b3935);
-  --accent: light-dark(#1f5c4d, #8fd0bd);
-  --on-accent: light-dark(#ffffff, #10231e);
-  --warn: light-dark(#fff3d1, #473a16);
+  /* Midnight blue, with no brown anywhere. */
+  --page: light-dark(#f1f5fb, #0f1520);
+  --card: light-dark(#ffffff, #182131);
+  --text: light-dark(#162033, #e8edf5);
+  --muted: light-dark(#55637a, #9fadc2);
+  --line: light-dark(#d3dcea, #2c3a52);
+  --accent: light-dark(#1b5cb8, #7db4ff);
+  --on-accent: light-dark(#ffffff, #0b1a30);
+  --soft: light-dark(#e2ecfb, #22314a);
+  --warn: light-dark(#dfe9fa, #293b5a);
+  --good: light-dark(#17774a, #7fd6a8);
+  --unsaved: light-dark(#e4e6ea, #343a44);
   font: 16px/1.5 system-ui, sans-serif;
   background: var(--page);
   color: var(--text);
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; padding: 2rem 1.25rem 5rem; }
+body { margin: 0; padding: 0.75rem 1.25rem 5rem; }
 header, main { max-width: 46rem; margin-inline: auto; }
 main { display: grid; gap: 2.5rem; }
-h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 1.5rem; }
+h1 { flex: 1; min-width: 0; font-size: 1.5rem; line-height: 1.2; margin: 0; }
 h2 { font-size: 1.2rem; margin: 0 0 0.75rem; }
 h3 { font-size: 1.05rem; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
 p { margin: 0; }
@@ -33,12 +37,9 @@ li:has(> .poster) { --poster: 5.5rem; position: relative; align-content: start; 
 .top h3 { flex: 1 1 0; min-width: 0; }
 
 /* The three ways to move an item, as one control. The grip is always at the edge. */
-.move { flex: none; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.move button { border: 0; border-radius: 0; color: var(--muted); font-size: 0.85rem; padding: 0.25rem 0.65rem; }
-.move button + button { border-left: 1px solid var(--line); }
-.move button:hover { color: var(--text); background: var(--page); }
-.move button:focus-visible { outline-offset: -2px; }
-.move .handle { padding-inline: 0.55rem; font-size: 1.1rem; line-height: 1.2; cursor: grab; touch-action: none; }
+.move { flex: none; display: flex; border: 1px solid var(--line); border-radius: 8px; }
+.move .handle { cursor: grab; touch-action: none; }
+.move .handle .icon { stroke-width: 3; }
 .dragging { position: relative; z-index: 1; box-shadow: 0 6px 20px #0004; border-color: var(--accent); }
 .dragging .move .handle { cursor: grabbing; }
 .empty, .added { color: var(--muted); }
@@ -81,24 +82,61 @@ button { font-size: 0.9rem; padding: 0.35rem 0.75rem; background: transparent; c
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.quiet { border: 0; padding: 0 0.4rem; }
+
+.icon { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Only a picture. Its name shows under it when I hover over it or reach it with the keyboard. */
+.icon-button { position: relative; flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 8px; color: var(--muted); }
+.icon-button:hover:not(:disabled) { color: var(--text); background: var(--line); }
+.icon-button::after { content: attr(data-tip); position: absolute; z-index: 3; top: calc(100% + 0.3rem); right: 0; padding: 0.3rem 0.5rem; border-radius: 6px; background: var(--text); color: var(--page); font-size: 0.8rem; line-height: 1.2; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.icon-button:hover::after, .icon-button:focus-visible::after { visibility: visible; }
+.dragging .icon-button::after { visibility: hidden; }
+.message .icon-button::after { top: auto; bottom: calc(100% + 0.3rem); }
+.icon-button.add-new { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.icon-button.add-new:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 80%, var(--text)); color: var(--on-accent); }
+.icon-button.add-new::after { font-weight: 400; }
+
+.mark, .move-back { display: inline-flex; align-items: center; gap: 0.4rem; border: 0; }
+.mark { background: var(--soft); color: var(--accent); }
+.mark:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.move-back { padding-left: 0; color: var(--muted); }
+.move-back:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
+.mark .icon, .move-back .icon { width: 1.05rem; height: 1.05rem; }
+
+.was-done { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; font-size: 0.9rem; }
+.was-done dl { align-items: center; gap: 0.25rem 1.1rem; }
+.done-word { display: flex; align-items: center; gap: 0.3rem; color: var(--good); }
+.done-word .icon, .stars .icon { display: block; width: 1.05rem; height: 1.05rem; }
+.stars { display: flex; gap: 0.1rem; color: var(--line); }
+.stars .icon { fill: currentColor; }
+.stars .given { color: var(--accent); }
+
+/* Not on screen, but screen readers say it. */
+.only-read-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+li > .buttons { gap: 0.15rem; }
+.at-the-edge { margin-left: auto; }
 
 /* Stays at the top while I scroll, on its own strip so it never covers a card's text. */
-.undo { position: sticky; z-index: 1; top: 0; max-width: 46rem; margin: 0 auto 1rem; padding-block: 0.5rem; background: var(--page); display: flex; justify-content: flex-end; gap: 0.5rem; }
+header { position: sticky; z-index: 2; top: 0; margin-bottom: 1rem; padding-block: 0.6rem; background: var(--page); display: flex; align-items: center; gap: 0.5rem; }
+header > div { display: flex; }
+.add-top { display: flex; align-items: center; justify-content: space-between; }
+.add-top h2 { margin: 0; }
+/* So the strip doesn't cover the form when it opens while I'm further down. */
+.add input { scroll-margin-top: 10rem; }
 
 .field { display: grid; gap: 0.4rem; min-width: 0; align-content: start; }
 .changed-elsewhere { padding: 0.5rem 0.65rem; background: var(--warn); border-radius: 6px; font-size: 0.9rem; }
-.unsaved { display: grid; gap: 0.5rem; padding: 0.75rem; background: light-dark(#e6e5e2, #35332f); border-radius: 8px; font-size: 0.9rem; min-width: 0; }
+.unsaved { display: grid; gap: 0.5rem; padding: 0.75rem; background: var(--unsaved); border-radius: 8px; font-size: 0.9rem; min-width: 0; }
 .unsaved-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
 
-.messages { position: fixed; z-index: 2; bottom: 1rem; left: 1rem; right: 1rem; display: grid; gap: 0.5rem; justify-items: center; pointer-events: none; }
+.messages { position: fixed; z-index: 4; bottom: 1rem; left: 1rem; right: 1rem; display: grid; gap: 0.5rem; justify-items: center; pointer-events: none; }
 .message > button { flex: none; }
 .message > div { min-width: 0; overflow-wrap: anywhere; }
 .message { pointer-events: auto; display: flex; gap: 0.75rem; align-items: center; max-width: 34rem; padding: 0.7rem 1rem; background: var(--warn); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px #0003; }
 
-.backdrop { position: fixed; z-index: 1; inset: 0; display: grid; place-items: center; padding: 1rem; background: #0007; }
+.backdrop { position: fixed; z-index: 3; inset: 0; display: grid; place-items: center; padding: 1rem; background: #0007; }
 .dialog { width: min(26rem, 100%); max-height: 80vh; overflow: auto; display: grid; gap: 1rem; padding: 1.25rem; background: var(--card); border-radius: 12px; }
 .dialog form { display: grid; gap: 1rem; }
 .dialog-title { color: var(--muted); overflow-wrap: anywhere; }

@@ -5,10 +5,10 @@ import {
   markDone, openTab, row, settled, TO_WATCH_READ, user,
 } from "./harness.tsx";
 
-/** What the row shows next to a label such as "Rating". */
+/** What the row shows for a label such as "Rating". Null if it isn't shown at all. */
 function shown(title: string, label: string) {
-  const term = within(row(title, DONE)).getByText(label, { selector: "dt" });
-  return term.nextElementSibling!.textContent;
+  const term = within(row(title, DONE)).queryByText(label, { selector: "dt" });
+  return term && term.nextElementSibling!.textContent;
 }
 
 // Covers REQ-DONE-2, REQ-DONE-3
@@ -29,9 +29,9 @@ test("DONE-2: Done with no extras", async () => {
   await markDone("A");
   await expectTitles(DONE, ["A"]);
   await expectTitles(TO_WATCH_READ, []);
-  expect(shown("A", "Date watched / read")).toBe("");
-  expect(shown("A", "Rating")).toBe("");
-  expect(shown("A", "Would recommend")).toBe("");
+  expect(shown("A", "Date watched / read")).toBeNull();
+  expect(shown("A", "Rating")).toBeNull();
+  expect(shown("A", "Would recommend")).toBeNull();
 });
 
 // Covers REQ-DONE-4
@@ -51,7 +51,7 @@ test.each(["0", "6"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rat
   await openTab();
   await markDone("A", { Rating: rating });
   await expectTitles(DONE, ["A"]);
-  expect(shown("A", "Rating")).toBe("");
+  expect(shown("A", "Rating")).toBeNull();
   await expectMessage("The rating must be 1 to 5.");
 });
 
@@ -76,13 +76,13 @@ test("DONE-7: A moved-back item keeps its rating, hidden", async () => {
   expect(within(row("Heat")).queryByText("Rating")).toBeNull();
   await click("Heat", "Edit");
   expect(within(row("Heat")).queryByLabelText("Rating")).toBeNull();
-  await click("Heat", "Watched");
+  await click("Heat", "Mark as watched");
   const form = within(within(row("Heat")).getByRole("form"));
   const rating = form.getByLabelText<HTMLInputElement>("Rating");
   expect(rating.value).toBe("4");
   await user.clear(rating);
   await user.type(rating, "5");
-  await user.click(form.getByRole("button", { name: "Watched" }));
+  await user.click(form.getByRole("button", { name: "Mark as watched" }));
   await expectTitles(DONE, ["Heat"]);
   expect(shown("Heat", "Rating")).toBe("5");
 });
@@ -91,25 +91,30 @@ test("DONE-7: A moved-back item keeps its rating, hidden", async () => {
 
 // Covers the definition of Done
 test.each([
-  ["Movie", "Watched"], ["Video", "Watched"], ["Podcast", "Watched"], ["Book", "Read"], ["Other", "Done"],
-] as const)("for type %s, the button says %s", async (type, button) => {
+  ["Movie", "Mark as watched", "Watched"],
+  ["Video", "Mark as watched", "Watched"],
+  ["Podcast", "Mark as watched", "Watched"],
+  ["Book", "Mark as read", "Read"],
+  ["Other", "Mark as done", "Done"],
+] as const)("for type %s, the button says %s, and then the card says %s", async (type, button, word) => {
   given({ title: "A", type, recommender: "Anna" });
   await openTab();
   await markDone("A", {}, button);
   await expectTitles(DONE, ["A"]);
+  expect(within(row("A", DONE)).getByText(word)).toBeTruthy();
 });
 
 // Covers REQ-EDIT-3
 test("closing the tab before I finish marking done changes nothing", async () => {
   given({ title: "Heat" });
   await openTab();
-  await click("Heat", "Watched");
+  await click("Heat", "Mark as watched");
   await user.type(within(within(row("Heat")).getByRole("form")).getByLabelText("Rating"), "4");
   await closeTab();
   await openTab();
   await expectTitles(TO_WATCH_READ, ["Heat"]);
   await expectTitles(DONE, []);
-  await click("Heat", "Watched");
+  await click("Heat", "Mark as watched");
   const form = within(within(row("Heat")).getByRole("form"));
   expect(form.getByLabelText<HTMLInputElement>("Rating").value).toBe("");
 });

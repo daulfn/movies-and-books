@@ -3,13 +3,13 @@ import type { DoneExtras, Item, WouldRecommend } from "../shared/types.ts";
 
 interface Props {
   item: Item;
-  doneWord: string;
+  markWords: string;
   onFinish(extras: DoneExtras): Promise<unknown>;
   onCancel(): void;
 }
 
 /** The optional date, rating and "would recommend". Nothing is saved until I finish. */
-export function DoneForm({ item, doneWord, onFinish, onCancel }: Props) {
+export function DoneForm({ item, markWords, onFinish, onCancel }: Props) {
   const [dateWatchedRead, setDateWatchedRead] = useState(item.dateWatchedRead);
   const [rating, setRating] = useState(item.rating === null ? "" : String(item.rating));
   const [wouldRecommend, setWouldRecommend] = useState(item.wouldRecommend);
@@ -54,7 +54,7 @@ export function DoneForm({ item, doneWord, onFinish, onCancel }: Props) {
       </label>
       <div className="buttons">
         <button type="submit" className="main">
-          {doneWord}
+          {markWords}
         </button>
         <button type="button" onClick={onCancel}>
           Cancel

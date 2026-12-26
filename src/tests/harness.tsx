@@ -374,8 +374,14 @@ export function addForm() {
   return within(inTab().getByRole("region", { name: "Add an item" }));
 }
 
-/** Fills in the Add form and clicks Add. Text is pasted, so long text is quick. */
+export const isAddFormOpen = () => inTab().queryByRole("region", { name: "Add an item" }) !== null;
+
+/** The plus at the top. */
+export const addNewButton = () => inTab().getByRole("button", { name: "Add new" });
+
+/** Opens the Add form if it's closed, fills it in and clicks Add. Text is pasted, so long text is quick. */
 export async function add(fields: Record<string, string>) {
+  if (!isAddFormOpen()) await user.click(addNewButton());
   for (const [label, text] of Object.entries(fields)) {
     if (label === "Type") {
       await user.selectOptions(addForm().getByLabelText(label), text);
@@ -451,11 +457,11 @@ export async function dragPast(title: string, end: "top" | "bottom") {
   await dragBy(title, (from, count) => (end === "top" ? -(from + 1) : count - from) * ROW_HEIGHT);
 }
 
-/** Marks an item done. "Watched" opens the date and rating form, and "Watched" again finishes. */
+/** Marks an item done. "Mark as watched" opens the date and rating form, and again finishes. */
 export async function markDone(
   title: string,
   extras: Record<string, string> = {},
-  button = "Watched",
+  button = "Mark as watched",
 ) {
   await click(title, button);
   const form = within(within(row(title)).getByRole("form"));

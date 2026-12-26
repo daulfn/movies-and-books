@@ -1,11 +1,13 @@
 import {
   useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import type { Lists } from "../shared/types.ts";
 import { About } from "./About.tsx";
-import { AddForm } from "./AddForm.tsx";
+import { AddForm, keepCursor } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
 import { type Ask, createChanges } from "./changes.ts";
+import { IconButton } from "./IconButton.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { useMessages } from "./messages.ts";
 import { type AnswerTo, type Question, QuestionDialog } from "./QuestionDialog.tsx";
@@ -29,6 +31,8 @@ const CHECK_EVERY = 2_000;
 export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   const [latest, setLatest] = useState<Lists | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const addNew = useRef<HTMLButtonElement>(null);
   const { messages, say } = useMessages();
   const { typing, isTyping, shown: lists } = useTypingIn(latest);
   const history = useSyncExternalStore(api.history.subscribe, api.history.get);
@@ -116,6 +120,12 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   const toWatchReadList = useRef<HTMLOListElement>(null);
   const slideNext = useSlide(toWatchReadList, lists?.toWatchRead);
 
+  const closeAddForm = () => {
+    // Gone before the cursor moves, so leaving the year field asks nothing.
+    flushSync(() => setIsAdding(false));
+    addNew.current?.focus();
+  };
+
   const question = questions[0];
   const onScreen = new Set([...(lists?.toWatchRead ?? []), ...(lists?.done ?? [])].map((item) => item.id));
 
@@ -134,9 +144,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
                 {button.label}
               </button>
             )}
-            <button type="button" className="quiet" aria-label="Close message" onClick={() => say(about, [])}>
-              ✕
-            </button>
+            <IconButton icon="close" name="Close" fullName="Close message" onClick={() => say(about, [])} />
           </div>
         ))}
       </div>
@@ -144,18 +152,29 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
       <div inert={question !== undefined}>
         <header>
           <h1>Movies and Books Ideas</h1>
+          <div role="group" aria-label="Undo and redo">
+            <IconButton icon="undo" name="Undo" disabled={!canUndo} onClick={() => void changes.undo()} />
+            <IconButton
+              icon="redo"
+              name="Redo"
+              disabled={history.redoable.length === 0}
+              onClick={() => void changes.redo()}
+            />
+          </div>
+          <IconButton
+            ref={addNew}
+            icon="plus"
+            name="Add new"
+            className="add-new"
+            aria-expanded={isAdding}
+            disabled={!lists}
+            onMouseDown={isAdding ? keepCursor : undefined}
+            onClick={() => (isAdding ? closeAddForm() : setIsAdding(true))}
+          />
         </header>
-        <div role="group" aria-label="Undo and redo" className="undo">
-          <button type="button" disabled={!canUndo} onClick={() => void changes.undo()}>
-            Undo
-          </button>
-          <button type="button" disabled={history.redoable.length === 0} onClick={() => void changes.redo()}>
-            Redo
-          </button>
-        </div>
         {lists && (
           <main>
-            <AddForm changes={changes} />
+            <AddForm isOpen={isAdding} onClose={closeAddForm} opener={addNew} changes={changes} />
             {typing.unsaved
               .filter(({ itemId }) => !onScreen.has(itemId))
               .map((unsaved) => (

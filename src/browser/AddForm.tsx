@@ -1,11 +1,24 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, type RefObject, useRef, useState } from "react";
 import { isFutureYear } from "../shared/rules.ts";
 import { type Type, TYPES } from "../shared/types.ts";
 import type { Changes } from "./changes.ts";
+import { IconButton } from "./IconButton.tsx";
 
 const EMPTY = { title: "", type: "Movie" as Type, year: "", genre: "", recommender: "", link: "", notes: "" };
 
-export function AddForm({ changes }: { changes: Changes }) {
+interface Props {
+  isOpen: boolean;
+  onClose(): void;
+  /** The plus that opens this form. */
+  opener: RefObject<HTMLButtonElement | null>;
+  changes: Changes;
+}
+
+/** Keeps the cursor where it is, so leaving the year field doesn't ask its question first. */
+export const keepCursor = (event: MouseEvent) => event.preventDefault();
+
+/** While it's closed, it keeps what I typed. */
+export function AddForm({ isOpen, onClose, opener, changes }: Props) {
   const [fields, setFields] = useState(EMPTY);
   const [confirmedYear, setConfirmedYear] = useState<string | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -39,6 +52,9 @@ export function AddForm({ changes }: { changes: Changes }) {
     }
   }
 
+  /** To the title, or to the plus once the form is closed. */
+  const focus = () => (titleInput.current ?? opener.current)?.focus();
+
   function submit(event: FormEvent) {
     event.preventDefault();
     void once(async () => {
@@ -46,22 +62,34 @@ export function AddForm({ changes }: { changes: Changes }) {
       const onAdded = () => {
         setFields(EMPTY);
         setConfirmedYear(null);
+        onClose();
       };
       // After the questions, unless I've gone on to something else meanwhile.
       const onAnswered = () => setTimeout(() => {
-        if (document.activeElement === document.body) titleInput.current?.focus();
+        if (document.activeElement === document.body) focus();
       });
       await changes.add(fields, ["future year"], onAdded, onAnswered);
-      setTimeout(() => titleInput.current?.focus());
+      setTimeout(focus);
     });
   }
 
+  if (!isOpen) return null;
   return (
-    <section aria-label="Add an item" className="add">
+    <section
+      aria-label="Add an item"
+      className="add"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
       <form onSubmit={submit} noValidate autoComplete="off">
+        <div className="wide add-top">
+          <h2>Add new</h2>
+          <IconButton icon="close" name="Close" onMouseDown={keepCursor} onClick={onClose} />
+        </div>
         <label className="wide">
           Title
-          <input ref={titleInput} value={fields.title} onChange={set("title")} />
+          <input autoFocus ref={titleInput} value={fields.title} onChange={set("title")} />
         </label>
         <label>
           Type
@@ -96,8 +124,8 @@ export function AddForm({ changes }: { changes: Changes }) {
           Notes
           <textarea rows={2} value={fields.notes} onChange={set("notes")} />
         </label>
-        {/* Keeps the cursor in the year field, so its question comes from Add, which then carries on. */}
-        <button type="submit" className="main" onMouseDown={(event) => event.preventDefault()}>
+        {/* The question about the year then comes from Add, which carries on after it. */}
+        <button type="submit" className="main" onMouseDown={keepCursor}>
           Add
         </button>
       </form>
