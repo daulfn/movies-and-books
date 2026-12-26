@@ -5,13 +5,15 @@ import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
 import { DoneForm } from "./DoneForm.tsx";
 import { EditPanel } from "./EditPanel.tsx";
+import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 import { Poster } from "./Poster.tsx";
 import { useTyping } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
 import { webAddress } from "./web-address.ts";
 import { WhereToWatch } from "./WhereToWatch.tsx";
 
-/** The type's own word for done. */
+/** The type's own word for done. The button that does it says e.g. "Mark as watched". */
 const DONE_WORDS: Record<Type, string> = {
   Movie: "Watched",
   Video: "Watched",
@@ -42,6 +44,7 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
+  const markWords = `Mark as ${doneWord.toLowerCase()}`;
   const { label, match, genre: tmdbGenre, couldntUpdate } = item.tmdb;
   const year = shown(item, "year");
   const genre = shown(item, "genre");
@@ -57,27 +60,17 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
         <h3>{item.title}</h3>
         {!isDone && (
           <div role="group" aria-label={`Move ${item.title}`} className="move">
-            {!isFirst && (
-              <button type="button" onClick={() => onMove?.("top")}>
-                Move to top
-              </button>
-            )}
-            {!isLast && (
-              <button type="button" onClick={() => onMove?.("bottom")}>
-                Move to bottom
-              </button>
-            )}
-            <button
-              type="button"
+            {!isFirst && <IconButton icon="to top" name="Move to top" onClick={() => onMove?.("top")} />}
+            {!isLast && <IconButton icon="to bottom" name="Move to bottom" onClick={() => onMove?.("bottom")} />}
+            <IconButton
               ref={setActivatorNodeRef}
               {...attributes}
               {...listeners}
+              icon="grip"
+              name="Drag to move"
+              fullName={`Drag to move ${item.title}`}
               className="handle"
-              aria-label={`Drag to move ${item.title}`}
-              title="Drag to move"
-            >
-              ⠿
-            </button>
+            />
           </div>
         )}
       </div>
@@ -123,51 +116,70 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
       )}
       {item.notes && <p className="notes">{item.notes}</p>}
       {isDone && (
-        <dl>
-          <div>
-            <dt>Date watched / read</dt>
-            <dd>{item.dateWatchedRead}</dd>
-          </div>
-          <div>
-            <dt>Rating</dt>
-            <dd>{item.rating}</dd>
-          </div>
-          <div>
-            <dt>Would recommend</dt>
-            <dd>{item.wouldRecommend}</dd>
-          </div>
-        </dl>
+        <div className="was-done">
+          <p className="done-word">
+            <Icon name="check" />
+            <span>{doneWord}</span>
+          </p>
+          <dl>
+            {item.dateWatchedRead && (
+              <div>
+                <dt className="only-read-aloud">Date watched / read</dt>
+                <dd>{item.dateWatchedRead}</dd>
+              </div>
+            )}
+            {item.rating && (
+              <div>
+                <dt className="only-read-aloud">Rating</dt>
+                <dd title={`Rating: ${item.rating} out of 5`} className="stars">
+                  <span className="only-read-aloud">{item.rating}</span>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <span key={star} className={star <= item.rating! ? "given" : undefined}>
+                      <Icon name="star" />
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            )}
+            {item.wouldRecommend && (
+              <div>
+                <dt>Would recommend</dt>
+                <dd>{item.wouldRecommend}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
       )}
 
       {open === "done form" ? (
         <DoneForm
           item={item}
-          doneWord={doneWord}
+          markWords={markWords}
           onCancel={() => setOpen("nothing")}
           onFinish={(extras) => changes.markDone(item, extras)}
         />
       ) : (
         <div className="buttons">
           {isDone ? (
-            <button type="button" onClick={() => void changes.moveBack(item)}>
+            <button type="button" className="move-back" onClick={() => void changes.moveBack(item)}>
+              <Icon name="undo" />
               Move back to To watch / read
             </button>
           ) : (
-            <button type="button" className="main" onClick={() => setOpen("done form")}>
-              {doneWord}
+            <button type="button" className="mark" onClick={() => setOpen("done form")}>
+              <Icon name="check" />
+              {markWords}
             </button>
           )}
-          <button
-            type="button"
+          <IconButton
             ref={editButton}
+            icon={open === "edit" ? "close" : "pencil"}
+            name={open === "edit" ? "Close" : "Edit"}
+            className="at-the-edge"
             aria-expanded={open === "edit"}
             onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
-          >
-            {open === "edit" ? "Close" : "Edit"}
-          </button>
-          <button type="button" onClick={() => void changes.delete(item)}>
-            Delete
-          </button>
+          />
+          <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
         </div>
       )}
       {open === "edit" ? (
