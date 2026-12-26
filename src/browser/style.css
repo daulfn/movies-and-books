@@ -44,6 +44,11 @@ li:has(> .poster) { --poster: 5.5rem; position: relative; align-content: start; 
 .dragging .move .handle { cursor: grabbing; }
 .empty, .added { color: var(--muted); }
 .added { font-size: 0.85rem; }
+.empty-list { display: grid; justify-items: center; gap: 0.4rem; padding: 2rem 1.25rem; border: 1px dashed color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 12px; text-align: center; }
+.empty-list .pictures { display: flex; gap: 0.75rem; color: var(--accent); }
+.empty-list .pictures .icon { width: 1.75rem; height: 1.75rem; stroke-width: 1.5; }
+.empty-title { font-size: 1.1rem; font-weight: 600; }
+.empty-list button { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.75rem; padding: 0.5rem 1.1rem; }
 .details { display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .details > * { min-width: 0; }
 .type { color: var(--text); }

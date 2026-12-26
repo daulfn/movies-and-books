@@ -7,6 +7,7 @@ import { About } from "./About.tsx";
 import { AddForm, keepCursor } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
 import { type Ask, createChanges } from "./changes.ts";
+import { EmptyList } from "./EmptyList.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { useMessages } from "./messages.ts";
@@ -182,7 +183,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
               ))}
             <section aria-label="To watch / read">
               <h2>To watch / read</h2>
-              {lists.toWatchRead.length === 0 && <p className="empty">Nothing here yet.</p>}
+              {lists.toWatchRead.length === 0 && <EmptyList onAdd={isAdding ? null : () => setIsAdding(true)} />}
               <SortableItems items={lists.toWatchRead} changes={changes}>
                 <ol ref={toWatchReadList}>
                   {lists.toWatchRead.map((item, index) => (
@@ -204,7 +205,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
             </section>
             <section aria-label="Done">
               <h2>Done</h2>
-              {lists.done.length === 0 && <p className="empty">Nothing here yet.</p>}
+              {lists.done.length === 0 && <p className="empty">What you've watched or read will show here.</p>}
               <ul>
                 {lists.done.map((item) => (
                   <ItemRow key={item.id} item={item} isDone changes={changes} />

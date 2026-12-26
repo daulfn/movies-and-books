@@ -2,7 +2,7 @@ import { fireEvent, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
   add, addForm, addNewButton, answer, click, DONE, expectMessage, expectNoQuestion, expectTitles, given, isAddFormOpen,
-  openTab, reopenTab, row, settled, TO_WATCH_READ, user,
+  markDone, openTab, reopenTab, row, settled, TO_WATCH_READ, user,
 } from "./harness.tsx";
 
 // Asked for by Daniela on 2026-12-26
@@ -87,6 +87,32 @@ test("every button shows a word, or shows its name when I hover over it or reach
     "Edit", "Delete",
   ]);
   for (const button of icons) expect(button.getAttribute("aria-label")).toContain(button.dataset.tip);
+});
+
+// Asked for by Daniela on 2026-12-27
+test("when nothing is on To watch / read, it says so and has its own Add new button, until I add something", async () => {
+  await openTab();
+  const list = within(document.querySelector<HTMLElement>(`[aria-label="${TO_WATCH_READ}"]`)!);
+  const done = within(document.querySelector<HTMLElement>(`[aria-label="${DONE}"]`)!);
+  expect(list.getByText("Your list is empty")).toBeTruthy();
+  expect(done.getByText("What you've watched or read will show here.")).toBeTruthy();
+
+  await user.click(list.getByRole("button", { name: "Add new" }));
+  expect(document.activeElement).toBe(titleField());
+  expect(list.queryByRole("button", { name: "Add new" })).toBeNull();
+
+  await add({ Title: "Piranesi", Type: "Book", "Recommended by": "Anna" });
+  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
+  expect(list.queryByText("Your list is empty")).toBeNull();
+});
+
+test("the empty list shows again once everything on it is done", async () => {
+  given({ title: "A", recommender: "Anna" });
+  await openTab();
+  await markDone("A");
+  await expectTitles(DONE, ["A"]);
+  expect(document.body.textContent).toContain("Your list is empty");
+  expect(document.body.textContent).not.toContain("What you've watched or read will show here.");
 });
 
 test("while the Edit form is open, the pencil is a Close button", async () => {
