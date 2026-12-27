@@ -1,7 +1,7 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, click, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
+  add, answer, click, clickUndoBar, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
   justDone, mark, markDone, openTab, row, scrolls, settled, titles, TO_WATCH_READ, user,
 } from "./harness.tsx";
 
@@ -194,6 +194,44 @@ test("clicking outside the card closes the optional fields, and the page stays w
   await waitFor(() => expect(isOpen("Heat")).toBe(false));
   expect(scrolls).toEqual(["Heat"]);
   await expectTitles(DONE, ["Heat"]);
+});
+
+// Covers REQ-DONE-4
+test("the page follows an item I move back, and undo brings me back to Done", async () => {
+  for (const title of ["A", "B"]) given({ title });
+  for (const title of ["C", "D"]) given({ title }, DONE);
+  await openTab();
+  window.scrollY = 900;
+  await click("C", "Move back to To watch / read", DONE);
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+  await waitFor(() => expect(scrolls).toEqual(["C"]));
+  await clickUndoBar("Undo");
+  await expectTitles(DONE, ["C", "D"]);
+  await waitFor(() => expect(scrolls).toEqual(["C", 900]));
+  window.scrollY = 0;
+});
+
+// Covers REQ-ADD-3, REQ-DONE-4
+test("the page stays where it is when I say No to moving back a duplicate", async () => {
+  given({ title: "Heat" }, DONE);
+  given({ title: "Heat" });
+  await openTab();
+  await click("Heat", "Move back to To watch / read", DONE);
+  await answer("No");
+  await settled();
+  await expectTitles(DONE, ["Heat"]);
+  expect(scrolls).toEqual([]);
+});
+
+// Covers REQ-DONE-4
+test("a double click moves only one item back", async () => {
+  for (const title of ["A", "B"]) given({ title }, DONE);
+  await openTab();
+  await click("A", "Move back to To watch / read", DONE);
+  await expectTitles(TO_WATCH_READ, ["A"]);
+  await click("B", "Move back to To watch / read", DONE);
+  await settled();
+  expect(titles(DONE)).toEqual(["B"]);
 });
 
 // Covers REQ-DONE-2

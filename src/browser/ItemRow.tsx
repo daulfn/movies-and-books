@@ -32,6 +32,8 @@ interface Props {
   onMove?(place: "top" | "bottom"): void;
   /** Marks it done. */
   onMark?(): void;
+  /** Moves it back to To watch / read. */
+  onMoveBack?(): void;
   /** I just marked it done, so its optional fields are open. */
   isJustDone?: boolean;
   /** I'm finished with those fields. */
@@ -40,7 +42,7 @@ interface Props {
 }
 
 export function ItemRow({
-  item, isDone, isFirst, isLast, onMove, onMark, isJustDone = false, onFinished, changes,
+  item, isDone, isFirst, isLast, onMove, onMark, onMoveBack, isJustDone = false, onFinished, changes,
 }: Props) {
   const [isEditing, setIsEditing] = useState(false);
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
@@ -180,7 +182,7 @@ export function ItemRow({
 
       <div className="buttons">
         {isDone ? (
-          <button type="button" className="move-back" onClick={() => void changes.moveBack(item)}>
+          <button type="button" className="move-back" onClick={onMoveBack}>
             <Icon name="undo" />
             Move back to To watch / read
           </button>

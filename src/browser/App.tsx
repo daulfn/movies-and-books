@@ -6,7 +6,7 @@ import type { Item, Lists } from "../shared/types.ts";
 import { About } from "./About.tsx";
 import { AddForm, keepCursor } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
-import { type Ask, createChanges } from "./changes.ts";
+import { type Ask, createChanges, type Result } from "./changes.ts";
 import { EmptyList } from "./EmptyList.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ItemRow } from "./ItemRow.tsx";
@@ -27,13 +27,14 @@ interface Props {
   page?: EventTarget;
 }
 
-/** An item I marked done, and where I was on To watch / read when I did. */
-interface Marked {
+/** An item I marked done or moved back, the list it was on, and where I was on the page. */
+interface Moved {
   id: number;
+  from: "toWatchRead" | "done";
   scrollY: number;
 }
 
-/** So the second click of a double click doesn't mark the next item, which moved up to the same place. */
+/** So the second click of a double click doesn't also move the next item, which moved up to the same place. */
 const DOUBLE_CLICK = 500;
 
 /** REQ-EDIT-6 allows 5 seconds. */
@@ -126,40 +127,69 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   // While I'm typing, clicking Undo first leaves the field, and then undoes that edit.
   const canUndo = history.undoable.length > 0 || history.isCut || isTyping;
 
-  useUndoKeys(page, questions.length === 0, (key) => void (key === "undo" ? undo() : changes.redo()));
-
   const toWatchReadList = useRef<HTMLOListElement>(null);
   const slideNext = useSlide(toWatchReadList, lists?.toWatchRead);
 
-  /** Its optional fields are open. */
-  const [justDone, setJustDone] = useState<Marked | null>(null);
-  if (justDone && lists && !lists.done.some(({ id }) => id === justDone.id)) setJustDone(null);
-  const isMarking = useRef(false);
+  /** The item whose optional fields are open. */
+  const [justDone, setJustDone] = useState<number | null>(null);
+  if (justDone !== null && lists && !lists.done.some(({ id }) => id === justDone)) setJustDone(null);
+
+  const lastMoved = useRef<Moved | null>(null);
+  const isMovingFrom = useRef<Moved["from"] | null>(null);
+  /** Where the page still has to go: to the item I moved back, or where I was before what I undid. */
+  const [goingTo, setGoingTo] = useState<(Moved & { isUndone: boolean }) | null>(null);
+
+  async function moveFrom(from: Moved["from"], { id }: Item, move: () => Promise<Result>): Promise<boolean> {
+    if (isMovingFrom.current === from) return false;
+    isMovingFrom.current = from;
+    const { scrollY } = window;
+    const isMoved = (await move()) === "saved";
+    const release = () => {
+      if (isMovingFrom.current === from) isMovingFrom.current = null;
+    };
+    if (isMoved) {
+      lastMoved.current = { id, from, scrollY };
+      setTimeout(release, DOUBLE_CLICK);
+    } else {
+      release();
+    }
+    return isMoved;
+  }
 
   async function markDone(item: Item) {
-    if (isMarking.current) return;
-    isMarking.current = true;
-    const { scrollY } = window;
-    const result = await changes.markDone(item);
-    if (result === "saved") setJustDone({ id: item.id, scrollY });
-    setTimeout(() => (isMarking.current = false), DOUBLE_CLICK);
+    if (await moveFrom("toWatchRead", item, () => changes.markDone(item))) setJustDone(item.id);
   }
 
-  /** The item whose marking I may have undone. */
-  const [undone, setUndone] = useState<Marked | null>(null);
-  const goBack = useEffectEvent(({ id, scrollY }: Marked) => {
-    if (lists?.toWatchRead.some((item) => item.id === id)) window.scrollTo({ top: scrollY, behavior: smoothly() });
-  });
-  useLayoutEffect(() => {
-    if (undone) goBack(undone);
-  }, [undone]);
+  async function moveBack(item: Item) {
+    if (await moveFrom("done", item, () => changes.moveBack(item))) {
+      setGoingTo({ ...lastMoved.current!, isUndone: false });
+    }
+  }
+
+  const isOn = (list: Moved["from"], id: number) => lists?.[list].some((item) => item.id === id) ?? false;
 
   async function undo() {
-    const marked = justDone;
+    const last = lastMoved.current;
+    const isStillMoved = last !== null && isOn(last.from === "done" ? "toWatchRead" : "done", last.id);
     await changes.undo();
-    // If it's back on To watch / read, go there too. Otherwise I'd be looking at the place it just left.
-    if (marked) setUndone({ ...marked });
+    if (isStillMoved) setGoingTo({ ...last, isUndone: true });
   }
+
+  const go = useEffectEvent(({ id, from, scrollY, isUndone }: Moved & { isUndone: boolean }) => {
+    const behavior = smoothly();
+    if (!isUndone) {
+      const index = lists?.toWatchRead.findIndex((item) => item.id === id) ?? -1;
+      toWatchReadList.current?.children[index]?.scrollIntoView({ block: "center", behavior });
+    } else if (isOn(from, id)) {
+      // It's back where it was. Otherwise I'd be looking at the place it just left.
+      window.scrollTo({ top: scrollY, behavior });
+    }
+  });
+  useLayoutEffect(() => {
+    if (goingTo) go(goingTo);
+  }, [goingTo]);
+
+  useUndoKeys(page, questions.length === 0, (key) => void (key === "undo" ? undo() : changes.redo()));
 
   const closeAddForm = () => {
     // Gone before the cursor moves, so leaving the year field asks nothing.
@@ -253,8 +283,9 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
                     key={item.id}
                     item={item}
                     isDone
-                    isJustDone={justDone?.id === item.id}
-                    onFinished={() => setJustDone((current) => (current?.id === item.id ? null : current))}
+                    isJustDone={justDone === item.id}
+                    onFinished={() => setJustDone((current) => (current === item.id ? null : current))}
+                    onMoveBack={() => void moveBack(item)}
                     changes={changes}
                   />
                 ))}

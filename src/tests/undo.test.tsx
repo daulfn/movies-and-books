@@ -43,6 +43,21 @@ test.each(WAYS)("undo takes back a rating first, and then marking done (%s)", as
 });
 
 // Covers REQ-EDIT-5
+test("the page only goes back when undo moves the item back, not for another change to it", async () => {
+  givenItems("A", "B");
+  await openTab();
+  await markDone("A");
+  await clickUndoBar("Undo");
+  await waitFor(() => expect(scrolls).toEqual(["A", 0]));
+  await click("A", "Delete");
+  await expectTitles(TO_WATCH_READ, ["B"]);
+  await clickUndoBar("Undo");
+  await expectTitles(TO_WATCH_READ, ["A", "B"]);
+  await settled();
+  expect(scrolls).toEqual(["A", 0]);
+});
+
+// Covers REQ-EDIT-5
 test("Cmd+Z in the calendar, after picking another day, takes back that day", async () => {
   givenItems("A");
   await openTab();
