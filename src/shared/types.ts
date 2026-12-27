@@ -179,7 +179,8 @@ export interface LookUpOutcome {
 /** What happened when I clicked Undo or Redo. */
 export type UndoOutcome =
   /** `change` is the number of the undo itself: undoing that is a redo. */
-  | { result: "undone"; change: number; message: string; lists: Lists }
+  /** `moved`: the item it put somewhere else, if there is one. */
+  | { result: "undone"; change: number; message: string; moved: number | null; lists: Lists }
   /** Changed elsewhere since. `instead` is the next change that can still be undone. */
   | { result: "blocked"; message: string; instead: { change: number; label: string } | null; lists: Lists }
   | { result: "nothing"; lists: Lists };

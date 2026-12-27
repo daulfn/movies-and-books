@@ -1,8 +1,8 @@
-import { beforeEach, expect, test } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
-  animations, app, click, clock, closeTab, DONE, drag, dragPast, expectMessage, expectTitles, given, givenDone, motion, openTab, pretendLayout, reopenTab, row, settled,
-  TO_WATCH_READ,
+  animations, app, click, clickUndoBar, clock, closeTab, DONE, drag, dragPast, expectMessage, expectTitles, given,
+  givenDone, motion, openTab, pretendLayout, reopenTab, row, scrolls, settled, TO_WATCH_READ,
 } from "./harness.tsx";
 
 let ids: number[];
@@ -166,6 +166,45 @@ test("with “reduce motion” on, the moved card is highlighted but nothing sli
   await expectTitles(TO_WATCH_READ, ["B", "C", "A"]);
   expect(slides()).toEqual([]);
   expect(highlighted()).toEqual(["A"]);
+});
+
+// Asked for by Daniela on 2026-12-27
+test.each([["Move to bottom", "A", ["B", "C", "A"]], ["Move to top", "C", ["C", "A", "B"]]] as const)(
+  "the page goes to where the item is now after %s, and after undoing it",
+  async (button, title, order) => {
+    await openTab();
+    await click(title, button);
+    await expectTitles(TO_WATCH_READ, [...order]);
+    await settled();
+    expect(scrolls).toEqual([title]);
+    await clickUndoBar("Undo");
+    await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+    await waitFor(() => expect(scrolls).toEqual([title, title]));
+  },
+);
+
+// Asked for by Daniela on 2026-12-27
+test("the page goes to the item's new place, not to where it still looks to be while it slides", async () => {
+  await openTab();
+  pretendLayout();
+  let slidesBefore = -1;
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementationOnce(() => void (slidesBefore = slides().length));
+  await click("A", "Move to bottom");
+  await expectTitles(TO_WATCH_READ, ["B", "C", "A"]);
+  expect(slidesBefore).toBe(0);
+  expect(slides()).toHaveLength(3);
+  vi.restoreAllMocks();
+});
+
+// Asked for by Daniela on 2026-12-27
+test("if a move can't be saved, the page goes back too", async () => {
+  await openTab();
+  window.scrollY = 300;
+  app.database.exec("PRAGMA query_only = ON");
+  await click("A", "Move to bottom");
+  await expectMessage("Couldn’t save: something went wrong.");
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+  await waitFor(() => expect(scrolls).toEqual(["A", 300]));
 });
 
 // Asked for by Daniela on 2026-12-18

@@ -520,7 +520,8 @@ export class MyList {
       if (this.#canUndo(newest)) {
         const change = this.#undo(newest);
         const message = `${isRedo ? "Redid" : "Undid"}: ${WAS_DONE[newest.kind](titleOf(newest))}`;
-        return { result: "undone", change, message, lists: this.lists() };
+        const moved = newest.touched.includes("place") ? newest.itemId : null;
+        return { result: "undone", change, message, moved, lists: this.lists() };
       }
       const verb = isRedo ? "redo" : "undo";
       const title = this.#snapshot(newest.itemId)?.title ?? titleOf(newest);

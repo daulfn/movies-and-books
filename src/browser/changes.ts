@@ -17,6 +17,8 @@ interface Screen {
   show(lists: Lists): void;
   /** Changes what's on screen before it's saved. */
   showMeanwhile(update: (current: Lists) => Lists): void;
+  /** Scrolls to an item, if it's on my list. */
+  goTo(id: number): void;
 }
 
 /** "not made": the old value stands. "failed": it couldn't be saved, so what I typed stays on screen. */
@@ -34,7 +36,7 @@ export const placeVersion = (item: Item) => item.versions.place ?? 0;
 export const fieldVersion = (item: Item, field: EditableField | "tmdb") => item.versions[field] ?? 0;
 
 /** Every change I can make in the browser, with the questions and messages that go with it. */
-export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
+export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Screen) {
   const askYesNo = async (text: string) => (await ask<SimpleQuestion>({ kind: "yes or no", text })) === "Yes";
 
   async function change(about: string, make: () => Promise<Result>): Promise<Result> {
@@ -190,6 +192,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
       }
       show(outcome.lists);
       if (outcome.result === "undone") {
+        if (outcome.moved !== null) goTo(outcome.moved);
         say(LATEST, [outcome.message], { seconds: 10 });
         return "saved";
       }
