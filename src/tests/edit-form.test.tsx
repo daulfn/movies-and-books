@@ -5,7 +5,7 @@ import {
   given, givenMatched, openTab, pick, row, settled, tmdb, TO_WATCH_READ, typeInField,
   user,
 } from "./harness.tsx";
-import { CASINO, HEAT } from "./pretend-tmdb.ts";
+import { CASINO, CASINO_ROYALE, HEAT } from "./pretend-tmdb.ts";
 
 const isOpen = (title: string) => within(row(title)).queryByLabelText("Title") !== null;
 
@@ -125,7 +125,7 @@ test("if it couldn't be saved, the form stays open with what I typed", async () 
 // Covers REQ-EDIT-8, REQ-TITLE-12
 test("after changing a movie's title, the matches still come, and picking one works", async () => {
   await givenMatched(HEAT);
-  tmdb.entries.push(CASINO);
+  tmdb.entries.push(CASINO, CASINO_ROYALE);
   await openTab();
   await typeInField("Heat", "Title", "Casino");
   await user.keyboard("{Enter}");

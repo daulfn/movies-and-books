@@ -162,7 +162,10 @@ export type Outcome =
 export type CheckOutcome =
   /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */
   /** `duplicateQuestion`: while adding, asked if I close the box without picking (REQ-TITLE-3). */
-  | { result: "matches"; matches: Found[]; isGuess: boolean; duplicateQuestion: string | null; lists: Lists }
+  /** `sure`: the only match, with the same title, so I'm not asked to pick it (REQ-TITLE-3). */
+  | {
+    result: "matches"; matches: Found[]; isGuess: boolean; sure: Found | null; duplicateQuestion: string | null; lists: Lists;
+  }
   | { result: "none" | "unreachable"; message: string; duplicateQuestion: string | null; lists: Lists }
   /** The item was deleted or its title changed meanwhile, so the answer doesn't matter any more. */
   | { result: "too late"; lists: Lists };

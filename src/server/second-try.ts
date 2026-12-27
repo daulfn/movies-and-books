@@ -3,6 +3,14 @@ import type { Found } from "../shared/types.ts";
 /** REQ-TITLE-3. TMDB gives 20 at a time, but the second try searches several times. */
 const MOST_MATCHES = 20;
 
+/** The same without capitals, accents and punctuation: "spider man" and "spiderman" are both "Spider-Man". */
+export function isSameTitle(a: string, b: string): boolean {
+  return ["", " "].some((instead) => {
+    const [mine, theirs] = [a, b].map((title) => simple(title, instead));
+    return mine !== "" && mine === theirs;
+  });
+}
+
 type Search = (title: string) => Promise<Found[]>;
 
 /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */
@@ -63,15 +71,19 @@ function isAlmost({ title, originalTitle }: Found, typed: string): boolean {
 
 /** Without capitals, accents, punctuation, or "The" at the start. */
 function plain(title: string): string {
+  return simple(title).replace(/^(the|a|an) /, "");
+}
+
+/** Without capitals and accents, and with `instead` for each punctuation mark. */
+function simple(title: string, instead = ""): string {
   return title
     .normalize("NFD")
     .replace(/(?<=\p{Script=Latin})\p{M}+/gu, "")
     .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, instead)
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^(the|a|an) /, "");
+    .trim();
 }
 
 /** How many letters to change, add or remove to turn one into the other. */

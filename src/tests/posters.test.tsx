@@ -6,7 +6,7 @@ import {
   add, app, card, checked, click, clickUndoBar, clock, DONE, edit, expectMatches, expectTitles, folder, given,
   givenMatched, openTab, pick, places, reopenTab, row, settled, tmdb, TO_WATCH_READ, user,
 } from "./harness.tsx";
-import { CASINO, HEAT } from "./pretend-tmdb.ts";
+import { CASINO, CASINO_ROYALE, HEAT, HEAT_1986 } from "./pretend-tmdb.ts";
 
 const postersFolder = () => join(folder, "Posters");
 const savedPosters = () => (existsSync(postersFolder()) ? readdirSync(postersFolder()).sort() : []);
@@ -31,7 +31,7 @@ const HEATS_POSTER = "picture 1 of /949.jpg";
 
 // Covers REQ-TITLE-18
 test("TITLE-29: The card shows the poster", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   await openTab();
   await add({ Title: "Heat", "Recommended by": "Anna" });
   await pick("Heat (1995)");
@@ -40,7 +40,7 @@ test("TITLE-29: The card shows the poster", async () => {
 
 // Covers REQ-TITLE-18
 test("TITLE-30: TMDB has no poster", async () => {
-  tmdb.entries = [{ ...HEAT, hasPoster: false }];
+  tmdb.entries = [{ ...HEAT, hasPoster: false }, HEAT_1986];
   await openTab();
   await add({ Title: "Heat", "Recommended by": "Anna" });
   await pick("Heat (1995)");
@@ -105,7 +105,7 @@ test("TITLE-33: The poster goes when the title no longer matches", async () => {
 test.each(["unreachable", "not found", "not a picture"] as const)(
   "TITLE-34: The poster couldn't be loaded yet (%s)",
   async (pictures) => {
-    tmdb.entries = [HEAT];
+    tmdb.entries = [HEAT, HEAT_1986];
     tmdb.pictures = pictures;
     await openTab();
     await add({ Title: "Heat", "Recommended by": "Anna" });
@@ -157,7 +157,7 @@ test("a poster more than 6 months old is loaded again, and the old one shows unt
 // Covers REQ-TITLE-18, REQ-TITLE-13
 test("renamed with matches not picked yet, the old poster stays until I pick one", async () => {
   await givenMatched(HEAT);
-  tmdb.entries.push(CASINO);
+  tmdb.entries.push(CASINO, CASINO_ROYALE);
   await openTab();
   await expectPoster("Heat", HEATS_POSTER);
   await edit("Heat", "Title", "Casino");
@@ -226,7 +226,7 @@ test("the app gives only posters, and only to its own page", async () => {
 // Covers REQ-TITLE-18, CON-10
 test("a poster that arrives while the box of matches is open doesn't get in the way of my pick", async () => {
   await givenMatched(HEAT);
-  tmdb.entries.push(CASINO);
+  tmdb.entries.push(CASINO, CASINO_ROYALE);
   await openTab();
   await edit("Heat", "Title", "Casino");
   await expectMatches("Casino (1995)");

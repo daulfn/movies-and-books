@@ -1,10 +1,11 @@
 import { waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { Unreachable } from "../server/tmdb.ts";
 import {
   app, card, claude, claudeChanges, claudeSees, click, clock, DONE, drive, edit, expectTitles, given, givenChecked,
   givenMatched, openTab, places, read, settled, tmdb, TO_WATCH_READ, whereToWatch,
 } from "./harness.tsx";
-import { CASINO, HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
+import { CASINO, CASINO_ROYALE, HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
 
 // These test the actions Claude uses. What Claude says is checked by hand (SPEC.md, section 7).
 
@@ -155,7 +156,7 @@ test("CHAT-14: Claude won't undo over a browser change", async () => {
 
 // Covers REQ-CHAT-12, REQ-ADD-2
 test("CHAT-15: Duplicate check uses the latest list", async () => {
-  tmdb.entries = [CASINO];
+  tmdb.entries = [CASINO, CASINO_ROYALE];
   await claude("see_list", { list: TO_WATCH_READ });
   given({ title: "Past Lives", type: "Book", recommender: "Anna" });
   const book = await claude("add_item", { title: "past lives", type: "Book", recommender: "Anna" });
@@ -431,9 +432,67 @@ test("a movie TMDB doesn't know, or can't check, is still added, and a duplicate
   expect(questions(unchecked.ask)).toEqual(["“Home film” is already on To watch / read. Do you still want to add it?"]);
 });
 
+// Covers REQ-TITLE-3, REQ-TITLE-17
+test("the only match, with the same title, is picked when I add a movie through Claude", async () => {
+  tmdb.entries = [HEAT];
+  const added = await claude("add_item", { title: "heat" });
+  expect(added).toMatchObject({ saved: true, item: { title: "Heat", year: "1995" } });
+  expect(added.ask).toBeUndefined();
+  expect(added.matches).toBeUndefined();
+  const again = await claude("add_item", { title: "Heat" });
+  expect(questions(again.ask)).toEqual(["“Heat” is already on To watch / read. Do you still want to add it?"]);
+  await claude("undo", { change: again.change });
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Heat"]);
+});
+
+// Covers REQ-TITLE-3, REQ-ADD-2
+test("a year in the future through Claude: TMDB's is saved without a question, and with another one I pick", async () => {
+  tmdb.entries = [{ id: 393209, title: "Avatar 5", year: 2031 }];
+  const other = await claude("add_item", { title: "Avatar 5", year: "2030" });
+  expect(questions(other.ask)).toEqual([FUTURE_YEAR, "Which one do you mean?"]);
+  expect(other.item).not.toHaveProperty("year");
+  await claude("undo", { change: other.change });
+  const same = await claude("add_item", { title: "Avatar 5", year: "2031" });
+  expect(same.ask).toBeUndefined();
+  expect(same.item).toMatchObject({ year: "2031" });
+  expect(same.item!.label).toBeUndefined();
+
+  // TMDB doesn't know the year, so I still have to be sure of mine.
+  tmdb.entries = [{ id: 8, title: "Zorblax" }];
+  const unknown = await claude("add_item", { title: "Zorblax", year: "2031" });
+  expect(questions(unknown.ask)).toEqual([FUTURE_YEAR]);
+  expect(unknown.item!.label).toBeUndefined();
+  expect(unknown.item).not.toHaveProperty("year");
+});
+
+// Covers REQ-TITLE-3, CON-10
+test("with the only match picked, Claude still hears that a text was too long, and if TMDB goes away, it asks which one", async () => {
+  tmdb.entries = [HEAT, CASINO];
+  const added = await claude("add_item", { title: "Heat", genre: "x".repeat(101) });
+  expect(added.tell!.join(" ")).toContain("100 characters");
+  await claude("undo", { change: added.change });
+  vi.spyOn(app.tmdb, "details").mockRejectedValueOnce(new Unreachable("connection"));
+  const unsaved = await claude("add_item", { title: "Casino" });
+  expect(unsaved).toMatchObject({ saved: true, matches: [{ match: "movie/524" }], item: { label: "pick a match" } });
+  expect(questions(unsaved.ask)).toEqual(["Which one do you mean?"]);
+});
+
+// Covers REQ-TITLE-3, REQ-EDIT-3
+test("the only match is picked when I change a title through Claude, and a duplicate is asked about first", async () => {
+  await givenMatched(HEAT);
+  await givenMatched(CASINO);
+  const asked = await claudeChanges("edit_item", "Casino", { field: "title", value: "Heat" });
+  expect(asked.saved).toBe(false);
+  expect(questions(asked.ask)).toEqual(["“Heat” is already on To watch / read. Do you still want to change it?"]);
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["Heat", "Casino"]);
+  const saved = await claudeChanges("edit_item", "Casino", { field: "title", value: "Heat", confirmed: ["duplicate"] });
+  expect(saved).toMatchObject({ saved: true, item: { title: "Heat", year: "1995" } });
+  expect(saved.ask).toBeUndefined();
+});
+
 // Covers REQ-TITLE-3
 test("none of the matches is right", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   given({ title: "Heat", recommender: "Anna" }, DONE);
   const added = await claude("add_item", { title: "Heat" });
   expect(questions(added.ifNotPicked)).toEqual(["“Heat” is already on Done. Do you still want to add it?"]);

@@ -94,15 +94,18 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
   async function checkTitle(id: number, isFresh: boolean, partOf?: number): Promise<Checked> {
     say(TITLE_CHECK, []);
     const outcome = await api.check(id, isFresh, partOf);
-    show(outcome.lists);
+    const sure = outcome.result === "matches" ? outcome.sure : null;
+    const item = find(outcome.lists, id);
+    // Its label is "pick a match" for a moment, which I don't need to see.
+    if (!sure || !item) show(outcome.lists);
     if (outcome.result === "none" || outcome.result === "unreachable") {
       say(TITLE_CHECK, [outcome.message]);
       return outcome;
     }
-    const item = find(outcome.lists, id);
     if (outcome.result !== "matches") return outcome;
     // Gone meanwhile, e.g. deleted in another tab: nothing to ask.
     if (!item) return { lists: outcome.lists };
+    if (sure) return savePicked(item, sure, outcome.lists, partOf);
     const { matches, isGuess } = outcome;
     const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
     // Closed without picking: while adding, the duplicate question still comes (REQ-TITLE-3).
