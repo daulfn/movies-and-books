@@ -448,14 +448,12 @@ describe("the box with matches", () => {
   });
 
   // Covers REQ-TITLE-3
-  test("clicking outside it closes it, and the next question still comes", async () => {
+  test("clicking outside it closes it", async () => {
     tmdb.entries = [HEAT];
     await openTab();
     await add({ Title: "Heat" });
     const dialog = await expectQuestion(/Which one do you mean\?/);
     fireEvent.click(dialog.parentElement!);
-    await expectQuestion(/Who recommended this\?/);
-    await answer("Skip");
     await expectCard("Heat", "pick a match");
   });
 
@@ -468,8 +466,6 @@ describe("the box with matches", () => {
     await user.keyboard("a");
     await expectQuestion(/Which one do you mean\?/);
     await user.keyboard("{Escape}");
-    await expectQuestion(/Who recommended this\?/);
-    await answer("Skip");
     await expectCard("Heat", "pick a match");
   });
 
@@ -482,8 +478,6 @@ describe("the box with matches", () => {
     await user.keyboard("{Escape}");
     await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
     await answer("Yes");
-    await expectQuestion(/Who recommended this\?/);
-    await answer("Skip");
     await settled();
     expectNoQuestion();
     await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);

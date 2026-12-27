@@ -139,8 +139,6 @@ export type Outcome =
       change: number | null;
       /** Warnings to show, e.g. that a text was cut. */
       messages: string[];
-      /** Ask "Who recommended this?" now. No answer counts as a Skip. */
-      askWhoRecommended: boolean;
       /**
        * Only when adding: the new item is a duplicate. It's already saved, so
        * closing the tab counts as Yes. Answering No deletes it again.

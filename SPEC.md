@@ -15,7 +15,6 @@ Each term below means exactly this everywhere in the spec, the tests and the cod
 | **To watch / read** | The list of items I haven't done yet, in my priority order. | To watch / read |
 | **Done** | I've finished the item: watched or read it. The format doesn't matter: watching includes listening, and listening to an audiobook counts as reading. Also the name of the list of done items. | The button says what it does: Mark as watched (Movie, Video, Podcast), Mark as read (Book), Mark as done (Other) |
 | **Recommender** | The person or source who recommended the item, e.g. "Anna". | Recommended by Anna |
-| **Nudge** | The app asking "Who recommended this?" when an item has no recommender (3.4). | Who recommended this? |
 | **Slice** | One step of the build: a small, working piece of the app, finished and tested before the next starts (section 7). | (not shown) |
 | **Close the tab** | Close the browser tab the app is shown in. Refreshing the tab counts as closing and reopening it. Chatting with Claude doesn't open or close a tab. | (not shown) |
 | **Stop the app** | Stop the background program that holds my list (section 6). While it's stopped, neither the browser nor Claude can reach the list. It starts again when I log in, or when I start it myself, e.g. after restoring a backup or updating the app. | (not shown) |
@@ -52,7 +51,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 | Type | Me, default *Movie* | Movie, Book, Video, Podcast, Other. v1 focuses on movies. |
 | Year | **The app** (movies), or me | Release year. The app fills it in for movies matched in TMDB; otherwise I type it. I can always change it (3.2). |
 | Genre | **The app** (movies), or me | The app fills it in for movies matched in TMDB, with all the genres TMDB gives; otherwise I type it. I can always change it (3.2). |
-| Recommender | Me, optional, **nudged** | Free text: "Anna", "Pivot podcast". See 3.4. |
+| Recommender | Me, optional | Free text: "Anna", "Pivot podcast". |
 | Link | Me, optional | e.g. a YouTube or article URL. Saved as I type it; clickable only if it’s a web address. |
 | Notes | Me, optional | Anything else: why it was recommended, what it's about. |
 | Date watched / read | Me, optional | Added when I mark it done (3.3), or later. The app never fills it in. |
@@ -61,7 +60,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 | Where to watch | **The app** (movies) | See 3.6. |
 | Date added | Automatic |  |
 
-`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates, then who recommended it (3.4). If I typed a year that differs from TMDB's, the app asks about it right after I pick a match, before duplicates. If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, a “Who recommended this?” I didn’t answer counts as a Skip (3.4), and a movie with no match picked is marked “pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way. If I give Claude a year in the future and don't answer its question about it, the item is added without the year.
+`REQ-ADD-2` **Duplicates.** If I add an item with the same title and type as one already on To watch / read or Done (capitals don't matter; spaces at the start and end of a title are removed when it’s saved; for movies matched in TMDB, the year must match too; if either one has no TMDB year, only titles are compared), the app tells me where it already is and asks if I still want to add it. No → nothing is added. Yes → it is added as usual. For movies, the check runs after I pick a match, so it compares TMDB's official title and year, not what I typed. When adding, the questions come in this order: pick a match (3.2), then duplicates. If I typed a year that differs from TMDB's, the app asks about it right after I pick a match, before duplicates. If I close the tab before answering them all, the item is still added, so I never lose it: a duplicate question I didn’t answer counts as Yes, and a movie with no match picked is marked “pick a match” (3.2). The same goes for Claude: if I don't answer its questions, the item is still added the same way. If I give Claude a year in the future and don't answer its question about it, the item is added without the year.
 
 `REQ-ADD-3` **Duplicates from other changes.** The same check runs when a change would make an item match another one: I change its title or type, or move it back from Done. The app tells me where the other one is and asks if I still want to make the change. No → the change isn't made. Yes → it's made as usual. For movies, as when adding, the check runs after I pick a match.
 
@@ -100,13 +99,11 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
   - "would recommend": yes or no.
 - `REQ-DONE-4` I can move a done item back to To watch / read at any time (e.g. if I marked it by mistake last week). It goes to the bottom, and keeps its date, rating and "would recommend" in case I mark it done again. They aren’t shown on To watch / read; they show again when I mark it done, and I can change them then. Undo right after marking done is different: it puts the item back exactly where it was (3.7).
 
-### 3.4 The "who recommended it?" nudge
+### 3.4 *(removed: the recommender is just an optional field, see `REQ-ADD-1`)*
 
-- `REQ-NUDGE-1` If an item has no **recommender**, the app asks **at most twice**:
-  1. when I add the item, and
-  2. when I mark it done.
-- `REQ-NUDGE-2` Each time I can answer or **Skip**. Once it has asked twice, it never asks again for that item, even if I later clear the recommender. I can add or change the recommender any time by editing the item, for example if I made a mistake. Answering or skipping is part of adding the item or marking it done, so undoing that change undoes the answer or Skip too, and the app asks again the next time. If I mark an item done and close the tab, or don’t answer Claude, instead of answering “Who recommended this?”, the item is still done, and no answer counts as a Skip. When marking done, “Who recommended this?” comes last, after the date, rating and “would recommend” (3.3), as it does when adding.
-- `REQ-NUDGE-3` If I answered on the first nudge, it never nudges me again, unless I later clear the recommender: then it asks when I mark it done.
+- `REQ-NUDGE-1` *(removed)*
+- `REQ-NUDGE-2` *(removed)*
+- `REQ-NUDGE-3` *(removed)*
 
 ### 3.5 Order: my own priority
 
@@ -147,9 +144,9 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 Through Claude, I can:
 
-- `REQ-CHAT-1` **add** an item (with the title check in 3.2 and the nudge in 3.4),
+- `REQ-CHAT-1` **add** an item (with the title check in 3.2). If I leave out an optional field, such as who recommended the item, Claude doesn't ask for it.
 - `REQ-CHAT-2` **list** what's on To watch / read or Done,
-- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"). Claude doesn't ask for these if I don't give them. It asks only who recommended it, as in 3.4.
+- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"). Claude doesn't ask for these if I don't give them.
 - `REQ-CHAT-4` **move back** a done item to To watch / read ("I didn't actually finish Heat"); it goes to the bottom, as in 3.3,
 - `REQ-CHAT-5` **reorder** ("move Past Lives to the top"),
 - `REQ-CHAT-6` **ask where** something is available (Claude always looks it up again, gives the latest result with today’s date, and saves it in the app, so the browser shows the same),
@@ -235,16 +232,16 @@ These become the tests. How to read them:
 
 **ADD-10: The questions come in order** *(slice 2)* · covers `REQ-ADD-2`
 
-- **Given** "Little Women" isn’t on my list
-- **When** I add "Little Women" with no recommender
+- **Given** "Little Women (2019)", matched in TMDB, is on To watch / read
+- **When** I add "Little Women"
 - **Then** the app first asks which match I mean
-- **And** when I pick 2019, it asks who recommended it
+- **And** when I pick 2019, it says "Little Women" is already on To watch / read, and asks if I still want to add it
 
 **ADD-11: Closing the tab before answering** *(slice 1a)* · covers `REQ-ADD-2`
 
 - **Given** "Past Lives" is on Done
-- **When** I add "Past Lives", answer Yes to the duplicate question, and close the tab while the app asks who recommended it
-- **Then** when I open the app again, "Past Lives" is on Done and also at the bottom of To watch / read, with no recommender
+- **When** I add "Past Lives", and close the tab while the app asks if I still want to add it
+- **Then** when I open the app again, "Past Lives" is on Done and also at the bottom of To watch / read
 
 **ADD-12: Title over the limit** *(slice 1a)* · covers `CON-10`
 
@@ -506,53 +503,21 @@ These become the tests. How to read them:
 - **And** there is no picture, and no broken-picture icon in its place
 - **And** the next time I use my list, the app tries to get the picture again
 
-### NUDGE: who recommended it? (3.4)
+### NUDGE *(removed: the app doesn't ask who recommended an item)*
 
-**NUDGE-1: Asked when adding, can skip** *(slice 1a)* · covers `REQ-NUDGE-1`, `REQ-NUDGE-2`
+**NUDGE-1** *(removed)*
 
-- **Given** I'm adding "Past Lives" with no recommender
-- **When** I click Add
-- **Then** the app asks "Who recommended this?"
-- **And** when I click Skip, the item is saved with no recommender. The app will ask once more, when I mark it done
+**NUDGE-2** *(removed)*
 
-**NUDGE-2: No question when I gave a recommender** *(slice 1a)* · covers `REQ-NUDGE-1`
+**NUDGE-3** *(removed)*
 
-- **Given** I'm adding "Perfect Days", recommended by "Anna"
-- **When** I click Add
-- **Then** no question appears, and the item shows "Recommended by Anna"
+**NUDGE-4** *(removed)*
 
-**NUDGE-3: Asked again when done, then never again** *(slice 1a)* · covers `REQ-NUDGE-1`, `REQ-NUDGE-2`
+**NUDGE-5** *(removed)*
 
-- **Given** "Past Lives" has no recommender, and I skipped the question once
-- **When** I mark it done
-- **Then** the app asks once more
-- **And** if I skip again, it never asks about this item again
+**NUDGE-6** *(removed)*
 
-**NUDGE-4: Answering the second question** *(slice 1a)* · covers `REQ-NUDGE-1`
-
-- **Given** "Past Lives" has no recommender, and I skipped the question once
-- **When** I mark it done and answer "Anna"
-- **Then** it is saved as "Recommended by Anna"
-
-**NUDGE-5: Recommender added by editing** *(slice 1a)* · covers `REQ-NUDGE-2`
-
-- **Given** I skipped the question, then later edited the item to add "Anna"
-- **When** I mark it done
-- **Then** no question appears
-
-**NUDGE-6: Asked again after I cleared the recommender** *(slice 1a)* · covers `REQ-NUDGE-3`
-
-- **Given** I added "Past Lives" and answered "Anna" when asked who recommended it
-- **And** later I edited the item and cleared the recommender
-- **When** I mark it done
-- **Then** the app asks "Who recommended this?"
-
-**NUDGE-7: Undo takes back the answer** *(slice 1b)* · covers `REQ-NUDGE-2`
-
-- **Given** “Past Lives” has no recommender, and I skipped the question once
-- **When** I mark it done, answer “Anna”, then click Undo
-- **Then** “Past Lives” is back on To watch / read with no recommender
-- **And** when I mark it done again, the app asks “Who recommended this?”
+**NUDGE-7** *(removed)*
 
 ### ORDER: my priority (3.5)
 
@@ -646,11 +611,7 @@ These become the tests. How to read them:
 - **When** I mark B done, then click Undo (or press Cmd+Z)
 - **Then** To watch / read is A, B, C again, and B is not on Done
 
-**DONE-6: Closing the tab before answering the nudge** *(slice 1a)* · covers `REQ-NUDGE-2`
-
-- **Given** “Past Lives” is on To watch / read with no recommender
-- **When** I mark it done, and close the tab while the app asks “Who recommended this?”
-- **Then** when I open the app again, “Past Lives” is on Done, with no recommender
+**DONE-6** *(removed: the app doesn't ask who recommended an item)*
 
 **DONE-7: A moved-back item keeps its rating, hidden** *(slice 1a)* · covers `REQ-DONE-4`
 
@@ -1126,13 +1087,7 @@ These become the tests. How to read them:
 - **When** I tell Claude "add Past Lives"
 - **Then** Claude says it's already on To watch / read and asks if I still want to add it
 
-**CHAT-16: The nudge through Claude** *(slice 3)* · covers `REQ-CHAT-1`, `REQ-NUDGE-1`
-
-- **Given** I told Claude "add the book Piranesi", without saying who recommended it
-- **When** Claude asks "Who recommended this?" and I say "skip"
-- **Then** Piranesi is added with no recommender
-- **And** when I later tell Claude "I read Piranesi", Claude asks once more
-- **And** if I answer "Anna", Piranesi is on Done, recommended by Anna
+**CHAT-16** *(removed: Claude doesn't ask who recommended an item)*
 
 **CHAT-17: Check a title again through Claude** *(slice 3)* · covers `REQ-CHAT-8`
 
@@ -1236,7 +1191,7 @@ Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
 | Slice | What | Done when |
 | --- | --- | --- |
 | 0 | Project setup: TypeScript, linter, test runner, GitHub Actions | `npm test` runs in CI and passes |
-| 1a | Core list in the browser: add, edit, delete, nudge, priority order, mark done and move back, SQLite | All *(slice 1a)* examples pass |
+| 1a | Core list in the browser: add, edit, delete, priority order, mark done and move back, SQLite | All *(slice 1a)* examples pass |
 | 1b | Undo and redo, live updates across tabs and clashing changes, backup and restore, security, starting at login | All *(slice 1b)* examples pass |
 | 2 | TMDB: title check, year, genre, where to watch in 3 countries + on demand | All *(slice 2)* examples pass |
 | 3 | Chatting with Claude: everything in 3.8 | All *(slice 3)* examples pass |
@@ -1275,7 +1230,7 @@ Nothing left to find out.
 8) **Duplicates other than adding.** Decided: the app asks, as when adding; No cancels the change (`REQ-ADD-3`).
 9) **Matched and unmatched movies.** Is a matched "Heat (1995)" a duplicate of an unmatched "Heat" I typed, which has no TMDB year? Decided: yes. When either one has no TMDB year, only titles are compared, and I decide (`REQ-ADD-2`).
 10) **"Pick a match".** Is a movie with this label checked again automatically when I use my list, like "TMDB unreachable" (`REQ-TITLE-7`)? Decided: no. When I click the label, the app searches TMDB again, so the matches are up to date (`REQ-TITLE-7`).
-11) **Nudge and undo.** If I answer or skip the nudge while adding an item or marking it done, and then undo, what comes back? Decided: answering or skipping is part of the same change, so undo takes it back too, and the app asks again the next time (`REQ-NUDGE-2`).
+11) **Nudge and undo.** If I answer or skip the nudge while adding an item or marking it done, and then undo, what comes back? Decided: answering or skipping is part of the same change, so undo takes it back too, and the app asks again the next time. *(No longer applies: the nudge was removed.)*
 12) **Limits for year and genre.** Decided: genre 100 characters; the year is saved as I type it, with a warning if it isn’t a whole number, and a future year I type is saved only after I confirm it (`CON-10`).
 
 - **Duplicates.** Resolved: the app says where it already is and asks; I decide (3.1, ADD-6, ADD-7). If I add a movie that's already on To watch / read (or on Done), should the app warn me, refuse, or just add it?

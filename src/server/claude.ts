@@ -77,8 +77,6 @@ interface Whole {
 /** A backup was restored since Claude read the item. */
 class Restored extends Error {}
 
-const WHO_RECOMMENDED = "Who recommended this?";
-
 /**
  * Everything Claude can do with my list. The rules are the same as in the
  * browser, because MyList and Checks have them. What's different is that nobody
@@ -234,14 +232,13 @@ export class ClaudeActions {
 
     const { itemId: id, messages: tell } = outcome;
     const whole = this.#whole(change, id);
-    const last = this.#askWhoRecommended(id, change);
     if (!outcome.checkTitle) {
-      ask.push(...askAboutAdding(outcome, change), ...last);
+      ask.push(...askAboutAdding(outcome, change));
       return this.#withItem(id, { saved: true, change, tell, ask });
     }
     const checked = await this.#checks.check(id, false, from, whole?.id);
     const { matches, duplicateQuestion = null } = "duplicateQuestion" in checked ? { matches: undefined, ...checked } : {};
-    const others = [...askAboutAdding({ duplicateQuestion, yearQuestion: null }, change), ...last];
+    const others = askAboutAdding({ duplicateQuestion, yearQuestion: null }, change);
     if (matches) {
       ask.push(askWhich(change));
       return this.#withItem(id, { saved: true, change, tell, ask, ...seeMatches(checked), ifNotPicked: others });
@@ -255,7 +252,7 @@ export class ClaudeActions {
     const answers = confirmed(request);
     const whole = this.#whole(request.partOf, id);
     if (whole?.isUndone) return this.#withItem(id, notSaved("The change this belongs to was undone."));
-    if (whole && field !== "recommender" && field !== "year") throw new BadRequest("partOf: only for an answer to a question");
+    if (whole && field !== "year") throw new BadRequest("partOf: only for an answer to a question");
     const { change, from } = whole
       ? { change: whole.number, from: { tab: claudeTab(whole.number), seen: this.#seen(request.version) } }
       : this.#newChange(request);
@@ -294,8 +291,7 @@ export class ClaudeActions {
     if (!isWouldRecommend(wouldRecommend)) throw new BadRequest("wouldRecommend: Yes or No");
     const extras = { dateWatchedRead: text(dateWatchedRead), rating: String(rating), wouldRecommend };
     const outcome = this.#myList.markDone(id, extras, from);
-    const askNow = outcome.result === "saved" && outcome.askWhoRecommended;
-    return this.#finish(outcome, id, change, askNow ? this.#askWhoRecommended(id, change) : []);
+    return this.#finish(outcome, id, change);
   }
 
   #moveBack(request: Request): Answer {
@@ -378,9 +374,7 @@ export class ClaudeActions {
     if (outcome.result === "question" && whole) return this.#takeBack(id, change, outcome.question);
     if (outcome.result === "refused") return this.#withItem(id, notSaved(...outcome.messages, ...this.#keyWarning(true)));
     const isAdding = outcome.result === "saved" && whole?.isAdding;
-    return this.#finish(outcome, id, change, isAdding
-      ? [...askAboutAdding(outcome, change), ...this.#askWhoRecommended(id, change)]
-      : []);
+    return this.#finish(outcome, id, change, isAdding ? askAboutAdding(outcome, change) : []);
   }
 
   async #whereToWatch(id: number, asked: unknown): Promise<Answer> {
@@ -414,14 +408,6 @@ export class ClaudeActions {
   /** Only when it stopped something I asked for. */
   #keyWarning(isStopped: boolean): string[] {
     return isStopped && this.#checks.warning ? [`${this.#checks.warning}.`] : [];
-  }
-
-  #askWhoRecommended(id: number, change: number): Ask[] {
-    if (this.#myList.item(id)?.recommender) return [];
-    return [{
-      question: WHO_RECOMMENDED,
-      how: `With a name, use edit_item with field: recommender, partOf: ${change}. If the user skips it, do nothing.`,
-    }];
   }
 }
 

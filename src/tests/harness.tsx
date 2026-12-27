@@ -323,16 +323,9 @@ export async function pick(name: string) {
   await waitFor(() => expect(dialog.isConnected).toBe(false));
 }
 
-export async function answer(button: "Yes" | "No" | "Skip") {
+export async function answer(button: "Yes" | "No") {
   const dialog = await inTab().findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: button }));
-  await waitFor(() => expect(dialog.isConnected).toBe(false));
-}
-
-export async function answerRecommender(name: string) {
-  const dialog = await expectQuestion(/Who recommended this\?/);
-  await user.type(within(dialog).getByRole("textbox"), name);
-  await user.click(within(dialog).getByRole("button", { name: "Answer" }));
   await waitFor(() => expect(dialog.isConnected).toBe(false));
 }
 

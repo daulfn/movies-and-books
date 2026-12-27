@@ -1,7 +1,7 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, answerRecommender, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
+  add, answer, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
   given, givenChecked, givenMatched, openTab, pick, row, settled, tmdb, TO_WATCH_READ, undoBar,
 } from "./harness.tsx";
 import { HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
@@ -12,7 +12,6 @@ test("ADD-1: New items go to the bottom", async () => {
   given({ title: "B" });
   await openTab();
   await add({ Title: "Past Lives" });
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["A", "B", "Past Lives"]);
 });
 
@@ -20,7 +19,6 @@ test("ADD-1: New items go to the bottom", async () => {
 test("ADD-2: Type defaults to Movie", async () => {
   await openTab();
   await add({ Title: "Past Lives" });
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Past Lives"]);
   expect(within(row("Past Lives")).getByText("Movie")).toBeTruthy();
 });
@@ -48,7 +46,6 @@ test("ADD-5: First item on an empty list", async () => {
   await openTab();
   await expectTitles(TO_WATCH_READ, []);
   await add({ Title: "Past Lives" });
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Past Lives"]);
   await expectTitles(DONE, []);
 });
@@ -81,15 +78,6 @@ test.each([
   expect(undoBar("Undo").disabled).toBe(reply === "No");
 });
 
-// Covers REQ-ADD-2, REQ-NUDGE-1
-test("a book with no recommender still gets the question who recommended it", async () => {
-  await openTab();
-  await add({ Title: "Piranesi", Type: "Book" });
-  await answerRecommender("Ben");
-  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
-  await waitFor(() => expect(card("Piranesi")).toContain("Ben"));
-});
-
 // Covers REQ-ADD-2, REQ-TITLE-15
 test("a year that differs from TMDB's is asked about before duplicates", async () => {
   await givenMatched(HEAT);
@@ -100,8 +88,6 @@ test("a year that differs from TMDB's is asked about before duplicates", async (
   await answer("Yes");
   await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
   await answer("Yes");
-  await expectQuestion(/Who recommended this\?/);
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);
   expect(card("Heat")).toContain("1995 · Crime, Drama, Thriller (from TMDB)");
 });
@@ -114,7 +100,6 @@ test("ADD-7: Duplicate on Done, then yes", async () => {
   await add({ Title: "Past Lives" });
   await expectQuestion(/“Past Lives” is already on Done\. Do you still want to add it\?/);
   await answer("Yes");
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["A", "Past Lives"]);
   await expectTitles(DONE, ["Past Lives"]);
 });
@@ -123,7 +108,6 @@ test("ADD-7: Duplicate on Done, then yes", async () => {
 test("ADD-9: Notes over the limit are cut", async () => {
   await openTab();
   await add({ Title: "Past Lives", Notes: "n".repeat(10_000) + "EXTRA" });
-  await answer("Skip");
   await expectMessage("Notes can be up to 10,000 characters.");
   await expectTitles(TO_WATCH_READ, ["Past Lives"]);
   expect(within(row("Past Lives")).getByText(/^n+$/).textContent).toBe("n".repeat(10_000));
@@ -135,21 +119,17 @@ test("ADD-11: Closing the tab before answering", async () => {
   given({ title: "Past Lives" }, DONE);
   await openTab();
   await add({ Title: "Past Lives" });
-  await expectQuestion(/already on Done/);
-  await answer("Yes");
-  await expectQuestion(/Who recommended this\?/);
+  await expectQuestion(/“Past Lives” is already on Done\. Do you still want to add it\?/);
   await closeTab();
   await openTab();
   await expectTitles(DONE, ["Past Lives"]);
   await expectTitles(TO_WATCH_READ, ["A", "Past Lives"]);
-  expect(within(row("Past Lives")).queryByText(/Recommended by/)).toBeNull();
 });
 
 // Covers CON-10
 test("ADD-12: Title over the limit", async () => {
   await openTab();
   await add({ Title: "t".repeat(300) + "EXTRA" });
-  await answer("Skip");
   await expectMessage("Titles can be up to 300 characters.");
   await expectTitles(TO_WATCH_READ, ["t".repeat(300)]);
 });
@@ -172,7 +152,6 @@ test("ADD-16: A space at the end doesn’t hide a duplicate", async () => {
   await add({ Title: "Past Lives " });
   await expectQuestion(/“Past Lives” is already on To watch \/ read\. Do you still want to add it\?/);
   await answer("Yes");
-  await answer("Skip");
   await expectTitles(TO_WATCH_READ, ["Past Lives", "Past Lives"]);
 });
 
@@ -206,13 +185,13 @@ test("ADD-8: Same title, different year is not a duplicate", async () => {
 
 // Covers REQ-ADD-2
 test("ADD-10: The questions come in order", async () => {
+  await givenMatched(LITTLE_WOMEN_2019);
   tmdb.entries = [LITTLE_WOMEN_2019, LITTLE_WOMEN_1994];
   await openTab();
   await add({ Title: "Little Women" });
   await expectQuestion(/Which one do you mean\?/);
   await pick("Little Women (2019)");
-  await expectQuestion(/Who recommended this\?/);
-  await answer("Skip");
+  await expectQuestion(/“Little Women” is already on To watch \/ read\. Do you still want to add it\?/);
 });
 
 // Covers REQ-ADD-2

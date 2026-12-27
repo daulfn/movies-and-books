@@ -55,18 +55,6 @@ test.each(["0", "6"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rat
   await expectMessage("The rating must be 1 to 5.");
 });
 
-// Covers REQ-NUDGE-2
-test("DONE-6: Closing the tab before answering the nudge", async () => {
-  given({ title: "Past Lives" });
-  await openTab();
-  await markDone("Past Lives");
-  await expectQuestion(/Who recommended this\?/);
-  await closeTab();
-  await openTab();
-  await expectTitles(DONE, ["Past Lives"]);
-  expect(within(row("Past Lives", DONE)).queryByText(/Recommended by/)).toBeNull();
-});
-
 // Covers REQ-DONE-4
 test("DONE-7: A moved-back item keeps its rating, hidden", async () => {
   givenDone(given({ title: "Heat", recommender: "Anna" }), { rating: "4" });
@@ -175,7 +163,6 @@ test("moving back asks about a duplicate, and No or closing the tab changes noth
   await openTab();
   await add({ Title: "Heat" });
   await answer("Yes");
-  await answer("Skip");
   await click("Heat", "Move back to To watch / read", DONE);
   await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to move it back\?/);
   await answer("No");

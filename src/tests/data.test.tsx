@@ -8,7 +8,7 @@ import { startApp } from "../server/app.ts";
 import { defaultBackupPlaces } from "../server/backups.ts";
 import { defaultDatabaseFile, isDiskFull, openDatabase } from "../server/database.ts";
 import {
-  add, answer, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, tmdb, TO_WATCH_READ,
+  add, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, settled, tmdb, TO_WATCH_READ,
 } from "./harness.tsx";
 
 const projectFolder = resolve(import.meta.dirname, "../..");
@@ -18,7 +18,7 @@ test("DATA-1: Survives a restart", async () => {
   await openTab();
   for (const title of ["A", "B", "C"]) {
     await add({ Title: title });
-    await answer("Skip");
+    await settled();
   }
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   await closeTab();
