@@ -1163,6 +1163,7 @@ These become the tests. How to read them:
 - **Phone access.** Needs the app hosted online plus sign-in, a real step up in security work. (Chatting with Claude from the phone depends on this too.)
 - **Version history.** No Google Docs-style history of past versions; undo only works until the tab closes (3.7). Probably overkill, maybe never.
 - **Lookups for books, videos and podcasts.** In v1 only movies are checked against TMDB (3.2); everything else is saved as typed. Later, for example: check book titles against a book database, and show where to buy or borrow a book. In v1, where to watch is for movies only.
+- **Separate book list.** Planned as slice 4, the first slice of v2. Books get their own list, so books and movies aren't mixed. The app checks book titles and shows covers from a book database, e.g. Open Library. The details aren't decided yet: slice 4 gets its own requirements and examples before it's built.
 - **Original title.** For movies not in English, also show the original title in its original language (TMDB already has it). Maybe a later slice, or v2.
 - **Search and filters**, in the browser or through Claude, e.g. "everything Anna recommended". Not in v1.
 - **Remembering the position of done items.** Undo right after marking done puts an item back exactly where it was, but moving it back from Done puts it at the bottom (3.3). Fine for now; revisit if it gets annoying.
