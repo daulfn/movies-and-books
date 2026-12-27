@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { isSameTitle } from "../server/second-try.ts";
 import { Unreachable } from "../server/tmdb.ts";
 import {
-  add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
+  add, answer, app, card, DONE, checked, claude, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
   expectNoQuestion, expectQuestion, expectTitles, expectUnsavedBox, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, reopenTab,
   row, settled, tmdb, titles, TO_WATCH_READ, typeInField, undoBar, user, whereToWatch,
 } from "./harness.tsx";
@@ -594,6 +594,53 @@ describe("changing a movie's year", () => {
     await expectCard("Heat Wave", "1986 · Action (from TMDB)");
     await settled();
     expectNoQuestion();
+  });
+
+  /** The app remembers what it just searched for, until it starts again. */
+  async function restartAndOpen() {
+    await closeTab();
+    await app.restart();
+    await openTab();
+  }
+
+  test("deleting it when TMDB has no matches deletes only the year", async () => {
+    await givenChecked("Zorblax", { year: "2021", genre: "War" });
+    await openTab();
+    await expectUnmatched("Zorblax", "2021 · War (added by me)", "can't find in TMDB");
+    await edit("Zorblax", "Year", "");
+    await settled();
+    expectNoQuestion();
+    await expectUnmatched("Zorblax", "War (added by me)", "can't find in TMDB");
+    expect(card("Zorblax")).not.toContain("2021");
+  });
+
+  test("deleting the one Claude suggested when TMDB has no matches keeps TMDB's details", async () => {
+    tmdb.entries = [OPPENHEIMER];
+    await claude("add_item", { title: "Oppenheimer", year: "2023" });
+    await restartAndOpen();
+    await expectCard("Oppenheimer", "2023 (suggested by Claude)");
+    tmdb.entries = [];
+    await edit("Oppenheimer", "Year", "");
+    await expectCard("Oppenheimer", "2023 · Drama, History (from TMDB)");
+    await settled();
+    expectNoQuestion();
+    expect(posterOn("Oppenheimer")).not.toBeNull();
+  });
+
+  test("deleting it when TMDB can't be reached clears TMDB's details, and the movie is checked again later", async () => {
+    tmdb.entries = [OPPENHEIMER];
+    await claude("add_item", { title: "Oppenheimer", year: "2023" });
+    await restartAndOpen();
+    await expectCard("Oppenheimer", "2023 (suggested by Claude)", "Drama, History (from TMDB)");
+    tmdb.state = "unreachable";
+    await edit("Oppenheimer", "Year", "");
+    await expectUnmatched("Oppenheimer", "not verified, TMDB unreachable");
+    expect(card("Oppenheimer")).not.toMatch(/2023|Drama/);
+
+    tmdb.state = "works";
+    await reopenTab();
+    await checked();
+    await expectCard("Oppenheimer", "pick a match");
   });
 
   test("if TMDB can't be reached, the year is saved, and the movie is checked again later", async () => {

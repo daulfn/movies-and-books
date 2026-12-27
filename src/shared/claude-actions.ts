@@ -85,7 +85,7 @@ export const CLAUDE_ACTIONS = {
   edit_item: {
     title: "Edit an item",
     description:
-      "Changes one field of an item to a new value, which replaces all of the old one. An empty value clears it. Changing a movie's title, or an item's type to Movie, checks the title in TMDB, as in add_item. Changing a movie's year can mean another movie with the same title, so that's checked in TMDB too. Date added and where to watch can't be edited.",
+      "Changes one field of an item to a new value, which replaces all of the old one. An empty value clears it. Changing a movie's title, or an item's type to Movie, checks the title in TMDB, as in add_item. Changing a movie's year can mean another movie with the same title, so that's checked in TMDB too. Never add or change a genre on your own: only save one the user gave you, for example in a file, or agreed to. Date added and where to watch can't be edited.",
     properties: {
       id, version,
       field: {
