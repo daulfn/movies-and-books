@@ -207,11 +207,13 @@ export class MyList {
         value = rating;
       }
       // I can make Claude's year mine, but the other way round it's still mine.
-      const isNowMine = field === "year" && row.isYearSuggested && !isYearSuggested;
-      if (value === row[field] && !isNowMine) return this.#saved(id, null, messages);
+      const isAgreed = field === "year" && value === row.year && row.isYearSuggested && !isYearSuggested;
+      if (value === row[field] && !isAgreed) return this.#saved(id, null, messages);
+      // Then it's simply TMDB's year, if that's the same.
+      if (isAgreed && row.tmdb.label === null && row.tmdb.year === row.year.trim()) value = "";
       if (isOutOfDate(from, row, field)) return this.#changedElsewhere(id);
 
-      if (field === "year" && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
+      if (field === "year" && !isAgreed && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
         return this.#futureYear();
       }
       const after: Row = { ...row, [field]: value };

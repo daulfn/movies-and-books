@@ -288,7 +288,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       return { result, version: latest };
     },
 
-    /** From "pick a match" or "Not this year?": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
+    /** From "pick a match", or a No to "Right year?": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
     pickMatch: (item: Item) =>
       change(TITLE_CHECK, async () => {
         const { duplicateQuestion } = await checkTitle(item.id, true);

@@ -106,9 +106,16 @@ export function ItemRow({
             {year.text && <span>{year.text} ({year.from})</span>}
             {/* "pick a match" shows the same matches. */}
             {year.from === "suggested by Claude" && item.type === "Movie" && label !== "pick a match" && (
-              <button type="button" className="label" onClick={() => void changes.pickMatch(item)}>
-                Not this year?
-              </button>
+              <span role="group" aria-label={`Right year for ${item.title}?`} className="right-year">
+                Right year?
+                <button
+                  type="button" className="label"
+                  onClick={() => void changes.edit(item, "year", item.year, fieldVersion(item, "year"))}
+                >
+                  Yes
+                </button>
+                <button type="button" className="label" onClick={() => void changes.pickMatch(item)}>No</button>
+              </span>
             )}
             {genre.text && <span>{genre.text} ({genre.from})</span>}
           </>
