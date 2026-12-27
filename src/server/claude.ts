@@ -219,6 +219,7 @@ export class ClaudeActions {
     const change = this.#myList.newClaudeNumber();
     const from = { tab: claudeTab(change) };
     const ask: Ask[] = [];
+    const aboutYear: string[] = [];
     let outcome = this.#myList.add(item, [], from);
     if (outcome.result === "question") {
       // It's saved even if I don't answer, but without that year.
@@ -226,11 +227,13 @@ export class ClaudeActions {
         question: outcome.question,
         how: `For yes, use edit_item with field: year, value: ${item.year}, confirmed: ["future year"], partOf: ${change}. For no, ask which year it is.`,
       });
+      aboutYear.push(`It was added without the year ${item.year}. The year is saved only if you say yes.`);
       outcome = this.#myList.add({ ...item, year: "" }, [], from);
     }
     if (outcome.result !== "saved") return notSaved(...("messages" in outcome ? outcome.messages : []));
 
-    const { itemId: id, messages: tell } = outcome;
+    const { itemId: id, messages } = outcome;
+    const tell = [...messages, ...aboutYear];
     const whole = this.#whole(change, id);
     if (!outcome.checkTitle) {
       ask.push(...askAboutAdding(outcome, change));
@@ -241,7 +244,10 @@ export class ClaudeActions {
     if (picked?.result === "saved") {
       // TMDB has the year I was asked about, so there's nothing to be sure of.
       const isYearKnown = this.#myList.item(id)?.tmdb.year === item.year?.trim();
-      return this.#finish({ ...picked, messages: tell }, id, change, [...(isYearKnown ? [] : ask), ...askAboutAdding(picked, change)]);
+      const stillAsked = isYearKnown ? [] : ask;
+      return this.#finish(
+        { ...picked, messages: isYearKnown ? messages : tell }, id, change, [...stillAsked, ...askAboutAdding(picked, change)],
+      );
     }
     const { matches, duplicateQuestion = null } = "duplicateQuestion" in checked ? { matches: undefined, ...checked } : {};
     const others = askAboutAdding({ duplicateQuestion, yearQuestion: null }, change);

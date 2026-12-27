@@ -13,6 +13,7 @@ const givenBooks = (...titles: string[]) =>
   titles.map((title) => given({ title, type: "Book", recommender: "Anna" }));
 
 const FUTURE_YEAR = "This year is in the future. Are you sure?";
+const NOT_SAVED = (year: string) => `It was added without the year ${year}. The year is saved only if you say yes.`;
 
 const questions = (ask: { question: string }[] = []) => ask.map(({ question }) => question);
 
@@ -285,6 +286,8 @@ test("CHAT-24: Not answering about a future year", async () => {
   const added = await claude("add_item", { title: "Dune: Part Four", type: "Book", year: "2030", recommender: "Anna" });
   expect(questions(added.ask)).toEqual([FUTURE_YEAR]);
   expect(added.item).not.toHaveProperty("year");
+  // Otherwise Claude says it was added with that year.
+  expect(added.tell).toEqual([NOT_SAVED("2030")]);
   expect(await claudeSees(TO_WATCH_READ)).toEqual(["Dune: Part Four"]);
 
   // Yes: the year is part of adding it.
@@ -450,10 +453,12 @@ test("a year in the future through Claude: TMDB's is saved without a question, a
   tmdb.entries = [{ id: 393209, title: "Avatar 5", year: 2031 }];
   const other = await claude("add_item", { title: "Avatar 5", year: "2030" });
   expect(questions(other.ask)).toEqual([FUTURE_YEAR, "Which one do you mean?"]);
+  expect(other.tell).toEqual([NOT_SAVED("2030")]);
   expect(other.item).not.toHaveProperty("year");
   await claude("undo", { change: other.change });
   const same = await claude("add_item", { title: "Avatar 5", year: "2031" });
   expect(same.ask).toBeUndefined();
+  expect(same.tell).toBeUndefined();
   expect(same.item).toMatchObject({ year: "2031" });
   expect(same.item!.label).toBeUndefined();
 
@@ -461,6 +466,7 @@ test("a year in the future through Claude: TMDB's is saved without a question, a
   tmdb.entries = [{ id: 8, title: "Zorblax" }];
   const unknown = await claude("add_item", { title: "Zorblax", year: "2031" });
   expect(questions(unknown.ask)).toEqual([FUTURE_YEAR]);
+  expect(unknown.tell).toEqual([NOT_SAVED("2031")]);
   expect(unknown.item!.label).toBeUndefined();
   expect(unknown.item).not.toHaveProperty("year");
 });
