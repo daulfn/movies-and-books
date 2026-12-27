@@ -1,6 +1,6 @@
 # Movies and Books: Spec
 
-Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-25.
+Status: **v0.5, reviewed by Daniela**. Last updated 2026-12-27.
 
 This file is the source of truth for what the app does. Tests are written from it, and code is written to pass those tests. When the spec and the code disagree, the spec wins until the spec is deliberately changed. How an AI agent should work with this spec is in CLAUDE.md.
 
@@ -80,7 +80,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-TITLE-10` Every such label says **why** the title isn't verified, never just "not verified".
 - `REQ-TITLE-11` When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
 - `REQ-TITLE-12` The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
-- `REQ-TITLE-13` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.) If a movie’s new title finds matches and I haven’t picked one yet, the old year, genre and where to watch are kept, with a warning that they may be for the old title, e.g. “These details may be for the old title. Pick a match to update them.” When I pick a match, its details replace them.
+- `REQ-TITLE-13` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.) If a movie’s new title finds matches and I haven’t picked one yet, the old year, genre and where to watch are kept, with a warning that they may be for the old title, e.g. “These details may be for the old title. Pick a match to update them.” When I pick a match, its details replace them. If I type a different year before picking a match, the old details are cleared, and the movie shows only my title and year, with the "pick a match" button.
 - `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB", "added by me" or "suggested by Claude". I can always type or change the year and genre myself, for any type of item; a value I give shows "added by me", whether I type it or tell Claude. A movie has one year: TMDB's if it's matched, otherwise mine. If TMDB has no year for it, mine stays. Until TMDB is built (slice 2), year and genre are only ever added by me. For a matched movie, if I clear a genre I typed, TMDB's comes back (for the year, see `REQ-TITLE-19`). If my genre differs from TMDB's, the app shows TMDB's next to it.
   - **Claude's years:** Claude may suggest a movie's year to find the right match, and tells me when it did. The year then shows "suggested by Claude", and next to it the app asks "Right year?", with Yes and No. Yes → the year shows "from TMDB", or "added by me" if the movie has no match. No → the app shows the matches, and once I pick one, the year shows "from TMDB". I don't have to answer. If Claude doesn't tell the app that a year came from me, it shows "suggested by Claude".
 - `REQ-TITLE-15` When a movie I typed by hand **gets verified later**:
@@ -1280,6 +1280,8 @@ Each constraint has an ID, e.g. `CON-3`, like the requirements in section 3.
 | 1b | Undo and redo, live updates across tabs and clashing changes, backup and restore, security, starting at login | All *(slice 1b)* examples pass |
 | 2 | TMDB: title check, year, genre, where to watch in 3 countries + on demand | All *(slice 2)* examples pass |
 | 3 | Chatting with Claude: everything in 3.8 | All *(slice 3)* examples pass |
+
+**Status.** Slices 0 to 3 are done, so v1 is finished (27 December 2026).
 
 **Testing the chat examples.** The actions Claude uses are tested automatically, like the rest of the app. What Claude says and asks in a chat depends on Claude itself, so I check the slice 3 examples by hand before slice 3 counts as done.
 
