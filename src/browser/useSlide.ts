@@ -1,12 +1,12 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
-import { isMotionReduced } from "./motion.ts";
+import { isMotionReduced, smoothly } from "./motion.ts";
 
 const SLIDE: KeyframeAnimationOptions = { duration: 450, easing: "cubic-bezier(0.3, 0, 0.2, 1)" };
 const HIGHLIGHT: KeyframeAnimationOptions = { duration: 1_600, easing: "ease-in" };
 
 /**
  * Shows where the cards go when I click a move button: they slide to their new
- * places, and the one I moved is highlighted for a moment.
+ * places, and the one I moved is highlighted for a moment. The page follows it.
  *
  * Call the function it returns just before the order changes.
  */
@@ -21,6 +21,8 @@ export function useSlide(list: RefObject<HTMLElement | null>, order: unknown) {
     // Where the cards really are now, not where an earlier slide still shows them.
     playing.current.forEach((animation) => animation.cancel());
     playing.current = [];
+    // Before it slides: until it arrives, the browser would go to where it still looks to be.
+    moved.scrollIntoView({ block: "center", behavior: smoothly() });
 
     if (!isMotionReduced()) {
       const newTops = topsOf(list.current);

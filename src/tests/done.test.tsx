@@ -197,18 +197,16 @@ test("clicking outside the card closes the optional fields, and the page stays w
 });
 
 // Covers REQ-DONE-4
-test("the page follows an item I move back, and undo brings me back to Done", async () => {
+test("the page follows an item I move back, and undo brings me back to it on Done", async () => {
   for (const title of ["A", "B"]) given({ title });
   for (const title of ["C", "D"]) given({ title }, DONE);
   await openTab();
-  window.scrollY = 900;
   await click("C", "Move back to To watch / read", DONE);
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   await waitFor(() => expect(scrolls).toEqual(["C"]));
   await clickUndoBar("Undo");
   await expectTitles(DONE, ["C", "D"]);
-  await waitFor(() => expect(scrolls).toEqual(["C", 900]));
-  window.scrollY = 0;
+  await waitFor(() => expect(scrolls).toEqual(["C", "C"]));
 });
 
 // Covers REQ-ADD-3, REQ-DONE-4

@@ -17,15 +17,13 @@ const WAYS = [["the Undo button", () => clickUndoBar("Undo")], ["Cmd+Z", () => p
 test.each(WAYS)("DONE-5: Undo right after marking done (%s)", async (_way, undo) => {
   givenItems("A", "B", "C");
   await openTab();
-  window.scrollY = 300;
   await mark("B");
   await undo();
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   expect(titles(DONE)).toEqual([]);
   expect(app.database.prepare("SELECT date_watched_read AS date FROM items WHERE title = 'B'").get()).toEqual({ date: "" });
-  // The page goes back to B too.
-  await waitFor(() => expect(scrolls).toEqual(["B", 300]));
-  window.scrollY = 0;
+  // The page follows B back too.
+  await waitFor(() => expect(scrolls).toEqual(["B", "B"]));
 });
 
 // Covers REQ-DONE-3, REQ-EDIT-5
@@ -45,18 +43,44 @@ test.each(WAYS)("undo takes back a rating first, and then marking done (%s)", as
 });
 
 // Covers REQ-EDIT-5
-test("the page only goes back when undo moves the item back, not for another change to it", async () => {
+test.each(WAYS)("the page follows an item wherever undo and redo put it, but not when only a field changes (%s)", async (way, undo) => {
+  const redo = () => (way === "Cmd+Z" ? pressCmdZ({ shift: true }) : clickUndoBar("Redo"));
+  givenItems("A", "B", "C");
+  await openTab();
+  await drag("C", "A");
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  expect(scrolls).toEqual([]);
+  await undo();
+  await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
+  await waitFor(() => expect(scrolls).toEqual(["C"]));
+  await redo();
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await waitFor(() => expect(scrolls).toEqual(["C", "C"]));
+
+  await markDone("A");
+  await undo();
+  await expectTitles(TO_WATCH_READ, ["C", "A", "B"]);
+  await redo();
+  await expectTitles(DONE, ["A"]);
+  await waitFor(() => expect(scrolls.slice(2)).toEqual(["A", "A", "A"]));
+
+  await edit("B", "Notes", "Loud");
+  await user.click(document.querySelector("h1")!);
+  await undo();
+  await waitFor(() => expect(card("B")).not.toContain("Loud"));
+  await settled();
+  expect(scrolls).toHaveLength(5);
+});
+
+// Covers REQ-EDIT-5
+test("the page goes to an item I deleted once it's back, also with Undo in the message", async () => {
   givenItems("A", "B");
   await openTab();
-  await markDone("A");
-  await clickUndoBar("Undo");
-  await waitFor(() => expect(scrolls).toEqual(["A", 0]));
   await click("A", "Delete");
   await expectTitles(TO_WATCH_READ, ["B"]);
-  await clickUndoBar("Undo");
+  await clickInMessage("Undo");
   await expectTitles(TO_WATCH_READ, ["A", "B"]);
-  await settled();
-  expect(scrolls).toEqual(["A", 0]);
+  await waitFor(() => expect(scrolls).toEqual(["A"]));
 });
 
 // Covers REQ-DONE-3, REQ-EDIT-5
