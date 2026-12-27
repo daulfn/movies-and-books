@@ -2,7 +2,7 @@ import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import {
   add, addForm, addNewButton, answer, card, claude, click, DONE, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
-  given, givenMatched, isAddFormOpen, markDone, openTab, pick, reopenTab, row, scrolls, settled, titles, tmdb, TO_WATCH_READ,
+  given, givenMatched, isAddFormOpen, markDone, openTab, pick, row, scrolls, settled, titles, tmdb, TO_WATCH_READ,
   user,
 } from "./harness.tsx";
 import { CASINO, HEAT, HEAT_1986 } from "./pretend-tmdb.ts";
@@ -103,23 +103,49 @@ test("the Add form stays open when the item can't be added", async () => {
   expect(addForm().getByLabelText<HTMLTextAreaElement>("Notes").value).toBe("Anna loved it");
 });
 
-test.each([
-  ["Close", () => user.click(addForm().getByRole("button", { name: "Close" }))],
-  ["Add new again", () => user.click(addNewButton())],
-  ["Esc", () => user.keyboard("{Escape}")],
-])("closing the Add form with %s keeps what I typed, until I close the tab", async (_way, close) => {
-  await openTab();
+/** Every field, so none of them can be left behind. */
+const TYPED = {
+  Title: "Crucible", Type: "Video", "Recommended by": "Anna", Year: "2011", Genre: "Drama", Link: "example.com", Notes: "test",
+};
+const inAddForm = () =>
+  Object.fromEntries(Object.keys(TYPED).map((label) => [label, addForm().getByLabelText<HTMLInputElement>(label).value]));
+
+async function typeEverything() {
   await user.click(addNewButton());
-  await user.type(titleField(), "Past Li");
+  for (const [label, text] of Object.entries(TYPED)) {
+    if (label === "Type") await user.selectOptions(addForm().getByLabelText(label), text);
+    else await user.type(addForm().getByLabelText(label), text);
+  }
+  expect(inAddForm()).toEqual(TYPED);
+}
+
+// Covers REQ-EDIT-3
+test.each([
+  ["X", () => user.click(addForm().getByRole("button", { name: "Close" }))],
+  ["the plus", () => user.click(addNewButton())],
+  ["Esc", () => user.keyboard("{Escape}")],
+])("ADD-18: Closing the Add form without adding (%s)", async (_way, close) => {
+  await openTab();
+  await typeEverything();
   await close();
   expect(isAddFormOpen()).toBe(false);
   expect(document.activeElement).toBe(addNewButton());
   await user.click(addNewButton());
-  expect(titleField().value).toBe("Past Li");
+  const empty = Object.fromEntries(Object.keys(TYPED).map((label) => [label, ""]));
+  expect(inAddForm()).toEqual({ ...empty, Type: "Movie" });
+  await settled();
   await expectTitles(TO_WATCH_READ, []);
-  await reopenTab();
-  await user.click(addNewButton());
-  expect(titleField().value).toBe("");
+});
+
+// Covers REQ-EDIT-3
+test("clicking outside the Add form doesn't close it", async () => {
+  given({ title: "A" });
+  await openTab();
+  await typeEverything();
+  await user.click(row("A"));
+  await user.click(document.body);
+  expect(inAddForm()).toEqual(TYPED);
+  await expectTitles(TO_WATCH_READ, ["A"]);
 });
 
 test("closing the Add form asks nothing about a year in the future, but adding still does", async () => {
@@ -130,7 +156,7 @@ test("closing the Add form asks nothing about a year in the future, but adding s
   await user.click(addForm().getByRole("button", { name: "Close" }));
   await settled();
   expectNoQuestion();
-  await add({});
+  await add({ Title: "Dune: Part Three", Year: "2028" });
   await answer("Yes");
   await expectTitles(TO_WATCH_READ, ["Dune: Part Three"]);
 });
