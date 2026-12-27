@@ -190,8 +190,7 @@ function handle({ myList, checks, claude }: Program, request: string, body: Reco
     case "POST check":
       return checks.check(id, body.isFresh === true, { tab }, partOf(body));
     case "POST match": {
-      const replaceYear = typeof body.replaceYear === "boolean" ? body.replaceYear : undefined;
-      const answers = { confirmed: confirmed(body), replaceYear, isSure: body.isSure === true };
+      const answers = { confirmed: confirmed(body), isSure: body.isSure === true };
       return checks.pick(id, match(body.match), answers, from(), partOf(body));
     }
     case "POST look-up":

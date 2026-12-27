@@ -151,12 +151,8 @@ export type Outcome =
       duplicateQuestion: string | null;
       /** The title has to be checked in TMDB now. */
       checkTitle: boolean;
-      /** Only when adding: TMDB's year isn't the one I typed. Mine stays unless I say Yes. */
-      yearQuestion: string | null;
       lists: Lists;
     }
-  /** Nothing saved yet: TMDB's year isn't the one I typed. Either answer is fine. */
-  | { result: "year question"; question: string; lists: Lists }
   | { result: "question"; about: ConfirmableQuestion; question: string; lists: Lists }
   | { result: "refused"; messages: string[]; lists: Lists }
   /** Not made: this item was changed elsewhere, so the change was based on something out of date. */

@@ -110,9 +110,6 @@ export function createApi({
 
     edit: (id: number, field: EditableField, value: string, version: number, confirmed: ConfirmableQuestion[]) =>
       change("PATCH", `items/${id}`, { field, value, version, confirmed }),
-    /** The answer is part of adding the item, so they're undone together. */
-    answerAsPartOf: (id: number, field: EditableField, value: string, version: number, partOf: number) =>
-      inOrder(() => request<Outcome>("PATCH", `items/${id}`, { field, value, version, confirmed: [], partOf })),
     /** Takes back an edit after a No to the duplicate question, as if it was never made. */
     takeBack: (changeNumber: number) =>
       inOrder(async () => {
@@ -143,7 +140,7 @@ export function createApi({
     /** Picks a match, or none of them (null). `isSure`: the app picked it, not me. As part of another change, it's undone together with it. */
     async pick(
       id: number, match: MatchId | null, version: number,
-      answers: { confirmed: ConfirmableQuestion[]; replaceYear?: boolean; isSure: boolean }, partOf?: number,
+      answers: { confirmed: ConfirmableQuestion[]; isSure: boolean }, partOf?: number,
     ): Promise<Outcome> {
       const picked = match && { kind: match.kind, id: match.id };
       const outcome = await request<Outcome>("POST", `items/${id}/match`, { match: picked, version, ...answers, partOf });

@@ -65,6 +65,7 @@ export class Tmdb {
   /** In the order they came. What the app checks by itself adds only one at a time, so what I add never waits long. */
   readonly #jobs: Job[] = [];
   readonly #searches = new Map<string, { found: Found[]; at: number }>();
+  readonly #otherTitles = new Map<string, { titles: string[]; at: number }>();
   readonly #stopping = new AbortController();
   #key: string | null = null;
   #isWorking = false;
@@ -115,6 +116,20 @@ export class Tmdb {
     this.#searches.set(about, { found, at: performance.now() });
     if (this.#searches.size > SEARCHES_KEPT) this.#searches.delete(this.#searches.keys().next().value!);
     return found;
+  }
+
+  /** What else a movie is called, e.g. "Dune: Part One" for "Dune". */
+  async otherTitles({ kind, id }: MatchId): Promise<string[]> {
+    const path = `${kind}/${id}/alternative_titles`;
+    const kept = this.#otherTitles.get(path);
+    if (kept && performance.now() - kept.at < SEARCHES_KEPT_FOR) return kept.titles;
+    const answer = await this.#ask(path, {});
+    // TMDB calls the list something else for a TV show.
+    const titles = list(kind === "movie" ? answer.titles : answer.results).map((one) => text(one.title)).filter(Boolean);
+    this.#otherTitles.delete(path);
+    this.#otherTitles.set(path, { titles, at: performance.now() });
+    if (this.#otherTitles.size > SEARCHES_KEPT) this.#otherTitles.delete(this.#otherTitles.keys().next().value!);
+    return titles;
   }
 
   async details({ kind, id }: MatchId): Promise<Details> {

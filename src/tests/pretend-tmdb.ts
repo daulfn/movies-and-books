@@ -8,6 +8,8 @@ export interface Entry {
   id: number;
   title: string;
   originalTitle?: string;
+  /** What else TMDB says it's called. */
+  otherTitles?: string[];
   year?: number;
   genres?: string[];
   popularity?: number;
@@ -110,6 +112,12 @@ export class PretendTmdb {
         .map((entry) => ({ ...summary(entry), media_type: undefined }));
       return Response.json({ results });
     }
+    const [, movie] = /^(.*)\/alternative_titles$/.exec(what) ?? [];
+    if (movie) {
+      const titles = this.entries.find(({ kind = "movie", id }) => movie === `${kind}/${id}`)?.otherTitles ?? [];
+      const all = titles.map((title) => ({ iso_3166_1: "US", title, type: "" }));
+      return Response.json(movie.startsWith("tv/") ? { results: all } : { titles: all });
+    }
     const entry = this.entries.find(({ kind = "movie", id }) => what === `${kind}/${id}`);
     if (!entry) return new Response("{}", { status: 404 });
     return Response.json({
@@ -130,9 +138,9 @@ export class PretendTmdb {
 }
 
 /** Like the real one: every word I typed has to be the beginning of a word in the title. */
-function isFoundBy({ title, originalTitle = "" }: Entry, typed: string): boolean {
+function isFoundBy({ title, originalTitle = "", otherTitles = [] }: Entry, typed: string): boolean {
   const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const inTitle = words(`${title} ${originalTitle}`);
+  const inTitle = words([title, originalTitle, ...otherTitles].join(" "));
   return words(typed).every((word) => inTitle.some((other) => other.startsWith(word)));
 }
 

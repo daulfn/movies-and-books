@@ -33,7 +33,7 @@ export function openDatabase(file: string): DatabaseSync {
   return database;
 }
 
-const LATEST = 4;
+const LATEST = 5;
 
 function setUp(database: DatabaseSync) {
   // Only write when there's something to set up, so the app still opens when the disk is full.
@@ -48,7 +48,8 @@ function setUp(database: DatabaseSync) {
   // `changes` has each change's number, the tab it was made in, and the item
   // before and after it, for undo.
   // `year` and `genre` are only what I gave, or what Claude suggested if
-  // `is_year_suggested`. What TMDB says is in `tmdb`.
+  // `is_year_suggested`. What TMDB says is in `tmdb`. For a
+  // matched movie, `year` is empty, unless Claude suggested it.
   database.exec("BEGIN IMMEDIATE");
   try {
     database.exec(`
@@ -93,6 +94,12 @@ function setUp(database: DatabaseSync) {
     if (!columns.some(({ name }) => name === "is_year_suggested")) {
       database.exec("ALTER TABLE items ADD COLUMN is_year_suggested INTEGER NOT NULL DEFAULT 0");
     }
+    // A matched movie used to keep the year I gave next to TMDB's.
+    database.exec(`
+      UPDATE items SET year = '' WHERE type = 'Movie' AND is_year_suggested = 0
+        AND json_extract(tmdb, '$.match.id') IS NOT NULL AND json_extract(tmdb, '$.label') IS NULL
+        AND json_extract(tmdb, '$.year') <> ''
+    `);
     if (!database.prepare("SELECT 1 FROM state").get()) {
       database.prepare("INSERT INTO state VALUES (?, 0)").run(randomUUID());
     }

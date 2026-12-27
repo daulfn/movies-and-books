@@ -94,3 +94,37 @@ test("a list from before Claude's years were marked survives the update, and ear
   database.close();
   rmSync(folder, { recursive: true, force: true });
 });
+
+// Covers REQ-TITLE-14, CON-3
+test("a list from before movies had only one year keeps TMDB's if they're matched, also after undo", () => {
+  const folder = mkdtempSync(join(tmpdir(), "movies-and-books-update-"));
+  const file = join(folder, "list.sqlite");
+  const first = openDatabase(file);
+  const list = new MyList(first);
+  const add = (title: string, year: string, tmdb: object, isSuggested = 0) => {
+    const { itemId } = list.add({ title, type: "Movie", year }) as { itemId: number };
+    first.prepare("UPDATE items SET tmdb = ?, is_year_suggested = ? WHERE id = ?")
+      .run(JSON.stringify({ ...list.item(itemId)!.tmdb, ...tmdb }), isSuggested, itemId);
+    return itemId;
+  };
+  const matched = (year: string) => ({ match: { kind: "movie", id: 1 }, label: null, year });
+  const same = add("Same year", "1995", matched("1995"));
+  const other = add("Another year", "1996", matched("1995"));
+  const suggested = add("Claude's year", "1995", matched("1995"), 1);
+  const noYear = add("TMDB has no year", "1995", matched(""));
+  const notMatched = add("Not matched", "1995", { label: "can't find in TMDB" });
+  const renamed = add("Renamed", "1995", { ...matched("1995"), label: "pick a match" });
+  const deleted = add("Deleted", "1996", matched("1995"));
+  const { change } = list.delete(deleted, { tab: "tab" }) as { change: number };
+  first.exec("PRAGMA user_version = 4");
+  first.close();
+
+  const database = openDatabase(file);
+  const myList = new MyList(database);
+  expect(myList.undo([change], "tab").result).toBe("undone");
+  const years = [same, other, suggested, noYear, notMatched, renamed, deleted].map((id) => myList.item(id)!.year);
+  expect(years).toEqual(["", "", "1995", "1995", "1995", "1995", ""]);
+  expect(myList.item(deleted)!.tmdb.year).toBe("1995");
+  database.close();
+  rmSync(folder, { recursive: true, force: true });
+});

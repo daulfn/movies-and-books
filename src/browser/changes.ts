@@ -60,9 +60,8 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
   async function send(
     request: (confirmed: ConfirmableQuestion[]) => Promise<Outcome>,
     confirmed: ConfirmableQuestion[] = [],
-  ): Promise<Exclude<Outcome, { result: "question" | "year question" }> | null> {
+  ): Promise<Exclude<Outcome, { result: "question" }> | null> {
     const outcome = await request(confirmed);
-    if (outcome.result === "year question") throw new Error("Only picking a match asks this.");
     if (outcome.result !== "question") return outcome;
     if (!(await askYesNo(outcome.question))) return null;
     return send(request, [...confirmed, outcome.about]);
@@ -82,8 +81,6 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       } else if (outcome.result === "question") {
         if (!(await askYesNo(outcome.question))) return null;
         confirmed.push(outcome.about);
-      } else if (outcome.result === "year question") {
-        throw new Error("Only picking a match asks this.");
       } else {
         return outcome;
       }
@@ -111,7 +108,6 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     duplicateQuestion?: string | null;
     /** I said No to the duplicate question, so the match wasn't saved. */
     isRefused?: boolean;
-    yearQuestion?: string | null;
   }
 
   /** Checks a movie's title, and lets me pick a match. `partOf`: the change that needs this check. */
@@ -141,13 +137,10 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     item: Item, picked: Picked, lists: Lists, partOf?: number, isSure = false,
   ): Promise<Checked> {
     const confirmed: ConfirmableQuestion[] = [];
-    let replaceYear: boolean | undefined;
     for (;;) {
-      const answers = { confirmed, replaceYear, isSure };
+      const answers = { confirmed, isSure };
       const outcome = await api.pick(item.id, picked, fieldVersion(item, "tmdb"), answers, partOf);
-      if (outcome.result === "year question") {
-        replaceYear = await askYesNo(outcome.question);
-      } else if (outcome.result === "question") {
+      if (outcome.result === "question") {
         if (!(await askAboutChange(outcome.question, partOf))) return { lists, isRefused: true };
         confirmed.push(outcome.about);
       } else {
@@ -175,16 +168,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     }
   }
 
-  /** The questions come in this order: the match, its year, a duplicate (REQ-ADD-2). False: after a No, it isn't added. */
+  /** The questions come in this order: the match, a duplicate (REQ-ADD-2). False: after a No, it isn't added. */
   async function finishAdding(id: number, changeNumber: number): Promise<boolean> {
-    const checked = await checkTitle(id, false, changeNumber);
-    const { yearQuestion, duplicateQuestion } = checked;
-    let { lists } = checked;
-    if (yearQuestion && (await askYesNo(yearQuestion))) {
-      const outcome = await api.answerAsPartOf(id, "year", "", fieldVersion(find(lists, id)!, "year"), changeNumber);
-      ({ lists } = outcome);
-      show(lists);
-    }
+    const { lists, duplicateQuestion } = await checkTitle(id, false, changeNumber);
     if (!duplicateQuestion || (await askYesNo(duplicateQuestion))) return true;
     await dontAdd(id, lists, changeNumber);
     return false;
