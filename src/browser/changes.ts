@@ -148,8 +148,8 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
     }
   }
 
-  /** The questions come in this order: the match, its year, a duplicate (REQ-ADD-2). */
-  async function finishAdding(id: number, changeNumber: number) {
+  /** The questions come in this order: the match, its year, a duplicate (REQ-ADD-2). False: after a No, it isn't added. */
+  async function finishAdding(id: number, changeNumber: number): Promise<boolean> {
     const checked = await checkTitle(id, false, changeNumber);
     const { yearQuestion, duplicateQuestion } = checked;
     let { lists } = checked;
@@ -158,7 +158,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
       ({ lists } = outcome);
       show(lists);
     }
-    if (duplicateQuestion && !(await askYesNo(duplicateQuestion))) await dontAdd(id, lists, changeNumber);
+    if (!duplicateQuestion || (await askYesNo(duplicateQuestion))) return true;
+    await dontAdd(id, lists, changeNumber);
+    return false;
   }
 
   async function finishEditing(id: number, changeNumber: number) {
@@ -171,10 +173,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
   }
 
   /** The change itself is saved. What comes after it doesn't hold up anything else I do. */
-  function inBackground(finish: () => Promise<void>, onFinished?: () => void) {
+  function inBackground(finish: () => Promise<void>) {
     void attempt(TITLE_CHECK, async () => {
       await finish();
-      onFinished?.();
       return "saved";
     });
   }
@@ -208,9 +209,11 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
 
     /**
      * `onAdded` runs once the item is on my list, before any questions about a
-     * movie. `onAnswered` runs after those.
+     * movie. `onAnswered` runs after those, with false if I didn't want it after all.
      */
-    add: (item: NewItem, confirmed: ConfirmableQuestion[], onAdded: () => void, onAnswered: () => void) =>
+    add: (
+      item: NewItem, confirmed: ConfirmableQuestion[], onAdded: (id: number) => void, onAnswered: (isAdded: boolean) => void,
+    ) =>
       change("add", async () => {
         const outcome = await send((answers) => api.add(item, answers), confirmed);
         if (!outcome || outcome.result === "changed elsewhere") return "not made";
@@ -224,10 +227,10 @@ export function createChanges({ api, ask, say, show, showMeanwhile }: Screen) {
           api.keep(outcome.change);
         }
         show(outcome.lists);
-        onAdded();
+        onAdded(outcome.itemId);
         if (outcome.checkTitle) {
           const { itemId, change: changeNumber } = outcome;
-          inBackground(() => finishAdding(itemId, changeNumber!), onAnswered);
+          inBackground(async () => onAnswered(await finishAdding(itemId, changeNumber!)));
         }
         return "saved";
       }),

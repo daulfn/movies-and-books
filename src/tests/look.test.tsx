@@ -1,9 +1,11 @@
-import { fireEvent, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
 import {
-  add, addForm, addNewButton, answer, click, DONE, expectMessage, expectNoQuestion, expectTitles, given, isAddFormOpen,
-  markDone, openTab, reopenTab, row, settled, TO_WATCH_READ, user,
+  add, addForm, addNewButton, answer, card, claude, click, DONE, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
+  given, givenMatched, isAddFormOpen, markDone, openTab, pick, reopenTab, row, scrolls, settled, titles, tmdb, TO_WATCH_READ,
+  user,
 } from "./harness.tsx";
+import { CASINO, HEAT, HEAT_1986 } from "./pretend-tmdb.ts";
 
 // Asked for by Daniela on 2026-12-26
 
@@ -32,6 +34,66 @@ test("after adding, the keyboard is back on Add new, also when there was a quest
   await answer("Yes");
   await settled();
   expect(document.activeElement).toBe(addNewButton());
+});
+
+// Asked for by Daniela on 2026-12-27
+describe("the page goes to what I just added", () => {
+  test("once, whether or not the app asks something about it", async () => {
+    tmdb.entries = [HEAT, HEAT_1986, CASINO];
+    given({ title: "Piranesi", type: "Book" });
+    await openTab();
+    await add({ Title: "casino" });
+    await waitFor(() => expect(card("Casino")).toContain("1995"));
+    await settled();
+    expect(scrolls).toHaveLength(1);
+    expect(scrolls[0]).toMatch(/casino/i);
+    await add({ Title: "Heat" });
+    await pick("Heat (1995)");
+    await settled();
+    expect(scrolls.slice(1)).toEqual(["Heat"]);
+    await add({ Title: "Emma", Type: "Book" });
+    await settled();
+    expect(scrolls.slice(2)).toEqual(["Emma"]);
+    expect(titles(TO_WATCH_READ)).toEqual(["Piranesi", "Casino", "Heat", "Emma"]);
+  });
+
+  test("and back to where I was if I don't want a duplicate after all", async () => {
+    await givenMatched(HEAT);
+    given({ title: "Emma", type: "Book" });
+    await openTab();
+    window.scrollY = 40;
+    await add({ Title: "Heat" });
+    await expectQuestion(/already on To watch/);
+    await answer("No");
+    await waitFor(() => expect(scrolls).toEqual(["Heat", 40]));
+    // A book isn't added before I answer, so the page stays.
+    await add({ Title: "Emma", Type: "Book" });
+    await answer("No");
+    await settled();
+    expect(scrolls).toEqual(["Heat", 40]);
+  });
+
+  test("but it stays if nothing is added, or if Claude adds something", async () => {
+    const tab = await openTab();
+    await add({ Title: " " });
+    await settled();
+    await claude("add_item", { title: "Emma", type: "Book" });
+    await tab.catchUp();
+    await expectTitles(TO_WATCH_READ, ["Emma"]);
+    expect(scrolls).toEqual([]);
+  });
+
+  test("and the keyboard going back to Add new doesn't stop it on its way", async () => {
+    await openTab();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await add({ Title: "Emma", Type: "Book" });
+    await settled();
+    await waitFor(() => expect(document.activeElement!.getAttribute("aria-label")).toBe("Add new"));
+    const afterAdding = focus.mock.calls.filter((_, index) => focus.mock.contexts[index] === document.activeElement);
+    expect(afterAdding.length).toBeGreaterThan(0);
+    for (const call of afterAdding.slice(-2)) expect(call).toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
+  });
 });
 
 test("the Add form stays open when the item can't be added", async () => {

@@ -11,14 +11,15 @@ interface Props {
   onClose(): void;
   /** The plus that opens this form. */
   opener: RefObject<HTMLButtonElement | null>;
-  changes: Changes;
+  add: Changes["add"];
+  askFutureYear: Changes["askFutureYear"];
 }
 
 /** Keeps the cursor where it is, so leaving the year field doesn't ask its question first. */
 export const keepCursor = (event: MouseEvent) => event.preventDefault();
 
 /** While it's closed, it keeps what I typed. */
-export function AddForm({ isOpen, onClose, opener, changes }: Props) {
+export function AddForm({ isOpen, onClose, opener, add, askFutureYear }: Props) {
   const [fields, setFields] = useState(EMPTY);
   const [confirmedYear, setConfirmedYear] = useState<string | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -31,7 +32,7 @@ export function AddForm({ isOpen, onClose, opener, changes }: Props) {
   /** Asks about a year in the future. After a No, the year is cleared so I can correct it. */
   async function isYearFine(): Promise<boolean> {
     if (!isFutureYear(fields.year, new Date()) || fields.year === confirmedYear) return true;
-    if (await changes.askFutureYear()) {
+    if (await askFutureYear()) {
       setConfirmedYear(fields.year);
       return true;
     }
@@ -53,7 +54,11 @@ export function AddForm({ isOpen, onClose, opener, changes }: Props) {
   }
 
   /** To the title, or to the plus once the form is closed. */
-  const focus = () => (titleInput.current ?? opener.current)?.focus();
+  const focus = () => {
+    if (titleInput.current) titleInput.current.focus();
+    // It's always on screen, and the page may be on its way to the new item.
+    else opener.current?.focus({ preventScroll: true });
+  };
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -68,7 +73,7 @@ export function AddForm({ isOpen, onClose, opener, changes }: Props) {
       const onAnswered = () => setTimeout(() => {
         if (document.activeElement === document.body) focus();
       });
-      await changes.add(fields, ["future year"], onAdded, onAnswered);
+      await add(fields, ["future year"], onAdded, onAnswered);
       setTimeout(focus);
     });
   }

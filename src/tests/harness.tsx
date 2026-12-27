@@ -42,6 +42,7 @@ beforeEach(async () => {
     return { cancel() {} } as Animation;
   };
   scrolls = [];
+  window.scrollY = 0;
   Element.prototype.scrollIntoView = function () {
     scrolls.push(this.querySelector("h3")!.textContent);
   };

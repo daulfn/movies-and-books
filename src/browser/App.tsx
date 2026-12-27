@@ -6,7 +6,7 @@ import type { Item, Lists } from "../shared/types.ts";
 import { About } from "./About.tsx";
 import { AddForm, keepCursor } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
-import { type Ask, createChanges, type Result } from "./changes.ts";
+import { type Ask, type Changes, createChanges, type Result } from "./changes.ts";
 import { EmptyList } from "./EmptyList.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ItemRow } from "./ItemRow.tsx";
@@ -33,6 +33,9 @@ interface Moved {
   from: "toWatchRead" | "done";
   scrollY: number;
 }
+
+/** Where the page still has to go: to an item, or to where I was, `ifBack` only if the item is back there too. */
+type GoingTo = { id: number } | { scrollY: number; ifBack?: Moved };
 
 /** So the second click of a double click doesn't also move the next item, which moved up to the same place. */
 const DOUBLE_CLICK = 500;
@@ -136,8 +139,24 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
 
   const lastMoved = useRef<Moved | null>(null);
   const isMovingFrom = useRef<Moved["from"] | null>(null);
-  /** Where the page still has to go: to the item I moved back, or where I was before what I undid. */
-  const [goingTo, setGoingTo] = useState<(Moved & { isUndone: boolean }) | null>(null);
+  const [goingTo, setGoingTo] = useState<GoingTo | null>(null);
+
+  /** The page goes to the new item. If I don't want it after all, it goes back to where I was. */
+  const add: Changes["add"] = (item, confirmed, onAdded, onAnswered) => {
+    const { scrollY } = window;
+    return changes.add(
+      item,
+      confirmed,
+      (id) => {
+        onAdded(id);
+        setGoingTo({ id });
+      },
+      (isAdded) => {
+        if (!isAdded) setGoingTo({ scrollY });
+        onAnswered(isAdded);
+      },
+    );
+  };
 
   async function moveFrom(from: Moved["from"], { id }: Item, move: () => Promise<Result>): Promise<boolean> {
     if (isMovingFrom.current === from) return false;
@@ -162,7 +181,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
 
   async function moveBack(item: Item) {
     if (await moveFrom("done", item, () => changes.moveBack(item))) {
-      setGoingTo({ ...lastMoved.current!, isUndone: false });
+      setGoingTo({ id: item.id });
     }
   }
 
@@ -172,17 +191,16 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
     const last = lastMoved.current;
     const isStillMoved = last !== null && isOn(last.from === "done" ? "toWatchRead" : "done", last.id);
     await changes.undo();
-    if (isStillMoved) setGoingTo({ ...last, isUndone: true });
+    if (isStillMoved) setGoingTo({ scrollY: last.scrollY, ifBack: last });
   }
 
-  const go = useEffectEvent(({ id, from, scrollY, isUndone }: Moved & { isUndone: boolean }) => {
+  const go = useEffectEvent((to: GoingTo) => {
     const behavior = smoothly();
-    if (!isUndone) {
-      const index = lists?.toWatchRead.findIndex((item) => item.id === id) ?? -1;
+    if ("id" in to) {
+      const index = lists?.toWatchRead.findIndex((item) => item.id === to.id) ?? -1;
       toWatchReadList.current?.children[index]?.scrollIntoView({ block: "center", behavior });
-    } else if (isOn(from, id)) {
-      // It's back where it was. Otherwise I'd be looking at the place it just left.
-      window.scrollTo({ top: scrollY, behavior });
+    } else if (!to.ifBack || isOn(to.ifBack.from, to.ifBack.id)) {
+      window.scrollTo({ top: to.scrollY, behavior });
     }
   });
   useLayoutEffect(() => {
@@ -194,7 +212,8 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   const closeAddForm = () => {
     // Gone before the cursor moves, so leaving the year field asks nothing.
     flushSync(() => setIsAdding(false));
-    addNew.current?.focus();
+    // It's always on screen, and the page may be on its way to the new item.
+    addNew.current?.focus({ preventScroll: true });
   };
 
   const question = questions[0];
@@ -245,7 +264,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
         </header>
         {lists && (
           <main>
-            <AddForm isOpen={isAdding} onClose={closeAddForm} opener={addNew} changes={changes} />
+            <AddForm isOpen={isAdding} onClose={closeAddForm} opener={addNew} add={add} askFutureYear={changes.askFutureYear} />
             {typing.unsaved
               .filter(({ itemId }) => !onScreen.has(itemId))
               .map((unsaved) => (
