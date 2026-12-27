@@ -1,12 +1,12 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, addNewButton, answer, click, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
+  add, answer, click, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
   justDone, mark, markDone, openTab, row, scrolls, settled, titles, TO_WATCH_READ, user,
 } from "./harness.tsx";
 
 /** Whether the optional fields are open on an item I just marked done. */
-const isOpen = (title: string) => within(row(title, DONE)).queryByRole("button", { name: "OK" }) !== null;
+const isOpen = (title: string) => within(row(title, DONE)).queryByRole("group", { name: /^Date, rating/ }) !== null;
 
 /** What the row shows for a label such as "Rating". Null if it isn't shown at all. */
 function shown(title: string, label: string) {
@@ -54,7 +54,7 @@ test.each(["0", "6"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rat
   await openTab();
   const fields = await mark("A");
   await user.type(fields.getByLabelText("Rating"), rating);
-  await user.click(fields.getByRole("button", { name: "OK" }));
+  await user.keyboard("{Enter}");
   await expectMessage("The rating must be 1 to 5.");
   expect(titles(DONE)).toEqual(["A"]);
   expect(shown("A", "Rating")).toBeNull();
@@ -76,7 +76,7 @@ test("DONE-7: A moved-back item keeps its rating, hidden", async () => {
   expect(rating.value).toBe("4");
   await user.clear(rating);
   await user.type(rating, "5");
-  await user.click(fields.getByRole("button", { name: "OK" }));
+  await click("Heat", "Close", DONE);
   await settled();
   expect(shown("Heat", "Rating")).toBe("5");
 });
@@ -106,7 +106,7 @@ test("DONE-9: Another date, or none", async () => {
   expect(date.value).toBe("2026-12-18");
   expect(shown("Heat", "Date watched / read")).toBe("18 December 2026");
   fireEvent.change(date, { target: { value: "2026-12-20" } });
-  await user.click(fields.getByRole("button", { name: "OK" }));
+  await click("Heat", "Close", DONE);
   await settled();
   expect(shown("Heat", "Date watched / read")).toBe("20 December 2026");
   await edit("Heat", "Date watched / read", "", DONE);
@@ -144,18 +144,33 @@ test("closing the tab right after marking done saves what I was typing", async (
 });
 
 // Covers REQ-DONE-3
-test("the page goes to the item on Done, and OK goes back to where I was", async () => {
+test("the page goes to the item on Done, and stays there when I close its optional fields", async () => {
   for (const title of ["A", "B", "C"]) given({ title });
   await openTab();
-  window.scrollY = 700;
   const fields = await mark("B");
   expect(scrolls).toEqual(["B"]);
   expect(document.activeElement).toBe(fields.getByLabelText("Date watched / read"));
-  await user.click(fields.getByRole("button", { name: "OK" }));
-  await waitFor(() => expect(scrolls).toEqual(["B", 700]));
+  // Close is where the pencil was.
+  expect(within(row("B", DONE)).queryByRole("button", { name: "Edit" })).toBeNull();
+  await click("B", "Close", DONE);
   expect(isOpen("B")).toBe(false);
-  expect(document.activeElement).toBe(row("C"));
-  window.scrollY = 0;
+  await settled();
+  expect(scrolls).toEqual(["B"]);
+  await click("B", "Edit", DONE);
+  expect(within(row("B", DONE)).getByLabelText("Notes")).toBeTruthy();
+});
+
+// Covers REQ-DONE-3
+test("marking another item closes the optional fields of the one before", async () => {
+  for (const title of ["A", "B"]) given({ title });
+  await openTab();
+  await mark("A");
+  // Longer than a double click.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await mark("B");
+  expect(isOpen("A")).toBe(false);
+  expect(isOpen("B")).toBe(true);
+  await expectTitles(DONE, ["A", "B"]);
 });
 
 // Covers REQ-DONE-3
@@ -166,8 +181,8 @@ test("Enter closes the optional fields too, and saves what I typed", async () =>
   await user.type(fields.getByLabelText("Rating"), "4{Enter}");
   await waitFor(() => expect(isOpen("Heat")).toBe(false));
   expect(shown("Heat", "Rating")).toBe("4");
-  // To watch / read is empty now, so the keyboard goes to Add new.
-  expect(document.activeElement).toBe(addNewButton());
+  expect(document.activeElement).toBe(within(row("Heat", DONE)).getByRole("button", { name: "Edit" }));
+  expect(scrolls).toEqual(["Heat"]);
 });
 
 // Covers REQ-DONE-3

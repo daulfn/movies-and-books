@@ -14,7 +14,7 @@ interface Props {
   /** I'm looking up where to watch it, so I want to see the answer. */
   onLookUp(): void;
   /** I'm finished, and everything is saved. */
-  onFinished(isInForm: boolean): void;
+  onFinished(byEnter: boolean): void;
 }
 
 /** Every field I fill in. Each saves by itself when I leave it. */
@@ -62,7 +62,7 @@ interface FieldProps {
   label: string;
   changes: Changes;
   track(field: string, edit: Promise<Result>): void;
-  finish(leave: () => void): void;
+  finishByEnter(leave: () => void): void;
 }
 
 const WONT_BE_SAVED = "won't be saved. Copy it now if you want to keep it.";
@@ -76,7 +76,7 @@ interface TextFieldProps extends FieldProps {
 }
 
 function TextField({
-  item, field, label, changes, track, finish, wide, multiline, isDate, placeholder,
+  item, field, label, changes, track, finishByEnter, wide, multiline, isDate, placeholder,
 }: TextFieldProps) {
   const savedText = String(item[field] ?? "");
   const saved = isDate ? calendarDay(savedText) : savedText;
@@ -174,7 +174,7 @@ function TextField({
             {...(isDate && { type: "date", max: "9999-12-31" })}
             onKeyDown={(event) => {
               const input = event.currentTarget;
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) finish(() => input.blur());
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) finishByEnter(() => input.blur());
             }}
           />
         )}
@@ -202,7 +202,7 @@ interface ChoiceFieldProps extends FieldProps {
   choices: readonly string[];
 }
 
-function ChoiceField({ item, field, label, changes, track, finish, choices }: ChoiceFieldProps) {
+function ChoiceField({ item, field, label, changes, track, finishByEnter, choices }: ChoiceFieldProps) {
   const choose = async (choice: string) =>
     (await changes.edit(item, field, choice, fieldVersion(item, field))).result;
   return (
@@ -212,7 +212,7 @@ function ChoiceField({ item, field, label, changes, track, finish, choices }: Ch
         value={String(item[field])}
         onChange={(event) => track(field, choose(event.target.value))}
         onKeyDown={(event) => {
-          if (event.key === "Enter") finish(() => undefined);
+          if (event.key === "Enter") finishByEnter(() => undefined);
         }}
       >
         {choices.map((choice) => (

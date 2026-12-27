@@ -473,7 +473,7 @@ export async function justDone(title: string) {
   return within(await within(row(title, DONE)).findByRole("group", { name: /^Date, rating/ }));
 }
 
-/** Marks an item done, fills in the optional fields, and clicks OK. */
+/** Marks an item done, fills in the optional fields, and closes them. */
 export async function markDone(title: string, extras: Record<string, string> = {}, button?: string) {
   const fields = await mark(title, button);
   for (const [label, text] of Object.entries(extras)) {
@@ -485,7 +485,7 @@ export async function markDone(title: string, extras: Record<string, string> = {
       await user.type(field, text);
     }
   }
-  await user.click(fields.getByRole("button", { name: "OK" }));
+  await click(title, "Close", DONE);
   await settled();
 }
 

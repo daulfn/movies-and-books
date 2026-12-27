@@ -93,7 +93,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-DONE-1` New items go on the **To watch / read** list.
 - `REQ-DONE-2` Marking an item **done** moves it to the **Done** list at once, with one click. It is not deleted; it stays as my history.
-- `REQ-DONE-3` Right after I mark an item done, the app shows these fields on it, in Done. They're optional, and save automatically. They close when I click OK, press Enter or click outside the card. I can *optionally* add (and change them later, like any field I fill in):
+- `REQ-DONE-3` Right after I mark an item done, the app shows these fields on it, in Done. They're optional, and save automatically. They close when I press Enter, click outside the card, or click Close, as the Edit form does. I can *optionally* add (and change them later, like any field I fill in):
   - the date I watched or read it (today's date, unless I pick another one in the calendar or clear it; the app doesn't check it),
   - a rating from 1 to 5 (whole numbers only),
   - "would recommend": yes or no.

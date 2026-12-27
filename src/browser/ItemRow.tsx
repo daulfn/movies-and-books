@@ -35,12 +35,12 @@ interface Props {
   /** I just marked it done, so its optional fields are open. */
   isJustDone?: boolean;
   /** I'm finished with those fields. */
-  onFinished?(isInForm: boolean): void;
+  onFinished?(): void;
   changes: Changes;
 }
 
 export function ItemRow({
-  item, isDone, isFirst, isLast, onMove, onMark, isJustDone, onFinished, changes,
+  item, isDone, isFirst, isLast, onMove, onMark, isJustDone = false, onFinished, changes,
 }: Props) {
   const [isEditing, setIsEditing] = useState(false);
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
@@ -48,7 +48,14 @@ export function ItemRow({
     id: item.id,
     disabled: isDone,
   });
+  const isOpen = isEditing || isJustDone;
   const editButton = useRef<HTMLButtonElement>(null);
+  function close(byEnter: boolean) {
+    setIsEditing(false);
+    if (isJustDone) onFinished?.();
+    // So that the keyboard carries on from here.
+    if (byEnter) editButton.current?.focus();
+  }
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
@@ -66,8 +73,6 @@ export function ItemRow({
   return (
     <li
       ref={setNodeRef}
-      // The keyboard comes back here after I mark the item above it done.
-      tabIndex={-1}
       className={isDragging ? "dragging" : undefined}
       style={transform ? { transform: `translateY(${transform.y}px)`, transition } : undefined}
     >
@@ -173,58 +178,51 @@ export function ItemRow({
         </div>
       )}
 
-      {isJustDone ? (
-        <JustDonePanel item={item} changes={changes} onFinished={(isInForm) => onFinished?.(isInForm)} />
-      ) : (
-        <div className="buttons">
-          {isDone ? (
-            <button type="button" className="move-back" onClick={() => void changes.moveBack(item)}>
-              <Icon name="undo" />
-              Move back to To watch / read
-            </button>
-          ) : (
-            <button type="button" className="mark" onClick={onMark}>
-              <Icon name="check" />
-              Mark as {doneWord.toLowerCase()}
-            </button>
-          )}
-          {hasWatch && (
-            <button
-              type="button"
-              className="where"
-              aria-expanded={isWatchOpen}
-              aria-controls={watchId}
-              onClick={() => setIsWatchOpen(!isWatchOpen)}
-            >
-              <Icon name="tv" />
-              Where to watch
-              <Icon name="down" />
-            </button>
-          )}
-          <div className="at-the-edge">
-            <IconButton
-              ref={editButton}
-              icon={isEditing ? "close" : "pencil"}
-              name={isEditing ? "Close" : "Edit"}
-              aria-expanded={isEditing}
-              onClick={() => setIsEditing(!isEditing)}
-            />
-            <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
-          </div>
+      <div className="buttons">
+        {isDone ? (
+          <button type="button" className="move-back" onClick={() => void changes.moveBack(item)}>
+            <Icon name="undo" />
+            Move back to To watch / read
+          </button>
+        ) : (
+          <button type="button" className="mark" onClick={onMark}>
+            <Icon name="check" />
+            Mark as {doneWord.toLowerCase()}
+          </button>
+        )}
+        {hasWatch && (
+          <button
+            type="button"
+            className="where"
+            aria-expanded={isWatchOpen}
+            aria-controls={watchId}
+            onClick={() => setIsWatchOpen(!isWatchOpen)}
+          >
+            <Icon name="tv" />
+            Where to watch
+            <Icon name="down" />
+          </button>
+        )}
+        <div className="at-the-edge">
+          <IconButton
+            ref={editButton}
+            icon={isOpen ? "close" : "pencil"}
+            name={isOpen ? "Close" : "Edit"}
+            aria-expanded={isOpen}
+            onClick={() => (isOpen ? close(false) : setIsEditing(true))}
+          />
+          <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
         </div>
-      )}
-      {hasWatch && !isJustDone && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
+      </div>
+      {hasWatch && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
+      {isJustDone && <JustDonePanel item={item} changes={changes} onFinished={close} />}
       {isEditing ? (
         <EditPanel
           item={item}
           isDone={isDone}
           changes={changes}
           onLookUp={() => setIsWatchOpen(true)}
-          onFinished={(isInForm) => {
-            setIsEditing(false);
-            // So that the keyboard carries on from here.
-            if (isInForm) editButton.current?.focus();
-          }}
+          onFinished={close}
         />
       ) : (
         unsaved

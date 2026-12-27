@@ -30,7 +30,6 @@ interface Props {
 /** An item I marked done, and where I was on To watch / read when I did. */
 interface Marked {
   id: number;
-  index: number;
   scrollY: number;
 }
 
@@ -137,40 +136,29 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   if (justDone && lists && !lists.done.some(({ id }) => id === justDone.id)) setJustDone(null);
   const isMarking = useRef(false);
 
-  async function markDone(item: Item, index: number) {
+  async function markDone(item: Item) {
     if (isMarking.current) return;
     isMarking.current = true;
     const { scrollY } = window;
     const result = await changes.markDone(item);
-    if (result === "saved") setJustDone({ id: item.id, index, scrollY });
+    if (result === "saved") setJustDone({ id: item.id, scrollY });
     setTimeout(() => (isMarking.current = false), DOUBLE_CLICK);
   }
 
-  /** Back to where I was on To watch / read. After OK, the keyboard goes there too. */
-  const [goingBack, setGoingBack] = useState<{ to: Marked; isAfterOk: boolean } | null>(null);
-  const goBack = useEffectEvent(({ to, isAfterOk }: { to: Marked; isAfterOk: boolean }) => {
-    if (!isAfterOk && !lists?.toWatchRead.some(({ id }) => id === to.id)) return;
-    if (isAfterOk) {
-      const cards = [...(toWatchReadList.current?.children ?? [])] as HTMLElement[];
-      (cards[to.index] ?? cards.at(-1) ?? addNew.current)?.focus({ preventScroll: true });
-    }
-    window.scrollTo({ top: to.scrollY, behavior: smoothly() });
+  /** The item whose marking I may have undone. */
+  const [undone, setUndone] = useState<Marked | null>(null);
+  const goBack = useEffectEvent(({ id, scrollY }: Marked) => {
+    if (lists?.toWatchRead.some((item) => item.id === id)) window.scrollTo({ top: scrollY, behavior: smoothly() });
   });
   useLayoutEffect(() => {
-    if (goingBack) goBack(goingBack);
-  }, [goingBack]);
-
-  function finishJustDone(marked: Marked, isInForm: boolean) {
-    isMarking.current = false;
-    setJustDone((current) => (current === marked ? null : current));
-    if (isInForm) setGoingBack({ to: marked, isAfterOk: true });
-  }
+    if (undone) goBack(undone);
+  }, [undone]);
 
   async function undo() {
     const marked = justDone;
     await changes.undo();
-    // If that put the item back on To watch / read, I'd be looking at where it was on Done.
-    if (marked) setGoingBack({ to: marked, isAfterOk: false });
+    // If it's back on To watch / read, go there too. Otherwise I'd be looking at the place it just left.
+    if (marked) setUndone({ ...marked });
   }
 
   const closeAddForm = () => {
@@ -249,7 +237,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
                         slideNext(index);
                         void changes.move(item, place);
                       }}
-                      onMark={() => void markDone(item, index)}
+                      onMark={() => void markDone(item)}
                       changes={changes}
                     />
                   ))}
@@ -266,7 +254,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
                     item={item}
                     isDone
                     isJustDone={justDone?.id === item.id}
-                    onFinished={(isInForm) => justDone && finishJustDone(justDone, isInForm)}
+                    onFinished={() => setJustDone((current) => (current?.id === item.id ? null : current))}
                     changes={changes}
                   />
                 ))}
