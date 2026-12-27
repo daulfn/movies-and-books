@@ -33,10 +33,12 @@ test.each(WAYS)("undo takes back a rating first, and then marking done (%s)", as
   givenItems("A");
   await openTab();
   await markDone("A", { Rating: "4" });
-  expect(card("A", DONE)).toContain("4");
+  expect(within(row("A", DONE)).getByTitle("Rating: 4 out of 5")).toBeTruthy();
   await undo();
   await settled();
   expect(titles(DONE)).toEqual(["A"]);
+  // It's still on Done, so the page stays there.
+  expect(scrolls).toEqual(["A"]);
   expect(app.database.prepare("SELECT rating FROM items").get()).toEqual({ rating: null });
   await undo();
   await expectTitles(TO_WATCH_READ, ["A"]);
@@ -55,6 +57,18 @@ test("the page only goes back when undo moves the item back, not for another cha
   await expectTitles(TO_WATCH_READ, ["A", "B"]);
   await settled();
   expect(scrolls).toEqual(["A", 0]);
+});
+
+// Covers REQ-DONE-3, REQ-EDIT-5
+test("the optional fields don't open again when I redo marking done", async () => {
+  givenItems("A");
+  await openTab();
+  await mark("A");
+  await pressCmdZ();
+  await expectTitles(TO_WATCH_READ, ["A"]);
+  await clickUndoBar("Redo");
+  await expectTitles(DONE, ["A"]);
+  expect(within(row("A", DONE)).queryByLabelText("Rating")).toBeNull();
 });
 
 // Covers REQ-EDIT-5

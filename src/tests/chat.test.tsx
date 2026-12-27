@@ -450,6 +450,18 @@ test("a day I tell Claude is saved the way the calendar saves it", async () => {
   const { id, version } = done.item!;
   const edited = await claude("edit_item", { id, version, field: "dateWatchedRead", value: "2026-11-30" });
   expect(edited.item!.dateWatchedRead).toBe("30 November 2026");
+  // Not a day, so it's saved as the words it is.
+  const rough = await claudeChanges("edit_item", "A", { field: "dateWatchedRead", value: "2026-02-30" });
+  expect(rough.item!.dateWatchedRead).toBe("2026-02-30");
+});
+
+// Covers REQ-CHAT-3, REQ-CHAT-12
+test("Claude can't save anything but Yes or No in would recommend, or join another edit to an earlier change", async () => {
+  givenBooks("A");
+  await expect(claudeChanges("mark_done", "A", { wouldRecommend: "Maybe" })).rejects.toThrow("Yes or No");
+  expect(await claudeSees(TO_WATCH_READ)).toEqual(["A"]);
+  const { change } = await claudeChanges("mark_done", "A");
+  await expect(claudeChanges("edit_item", "A", { field: "notes", value: "Good", partOf: change })).rejects.toThrow("partOf");
 });
 
 // Covers REQ-DONE-3, REQ-DONE-4, CON-10

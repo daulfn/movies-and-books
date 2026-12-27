@@ -110,7 +110,7 @@ export function createApi({
 
     edit: (id: number, field: EditableField, value: string, version: number, confirmed: ConfirmableQuestion[]) =>
       change("PATCH", `items/${id}`, { field, value, version, confirmed }),
-    /** The answer is part of adding the item or marking it done, so they're undone together. */
+    /** The answer is part of adding the item, so they're undone together. */
     answerAsPartOf: (id: number, field: EditableField, value: string, version: number, partOf: number) =>
       inOrder(() => request<Outcome>("PATCH", `items/${id}`, { field, value, version, confirmed: [], partOf })),
     /** Takes back an edit after a No to the duplicate question, as if it was never made. */

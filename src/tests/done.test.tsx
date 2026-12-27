@@ -1,8 +1,8 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
-  add, answer, click, clickUndoBar, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given, givenDone,
-  justDone, mark, markDone, openTab, row, scrolls, settled, titles, TO_WATCH_READ, user,
+  add, answer, click, clickUndoBar, clock, closeTab, DONE, edit, expectMessage, expectQuestion, expectTitles, given,
+  givenDone, justDone, mark, markDone, motion, openTab, row, scrolls, settled, titles, TO_WATCH_READ, user,
 } from "./harness.tsx";
 
 /** Whether the optional fields are open on an item I just marked done. */
@@ -258,6 +258,45 @@ test("marking done again uses the new day's date", async () => {
 });
 
 // Covers REQ-DONE-3
+test("today is the day on my laptop's clock, also late in the evening", async () => {
+  vi.stubEnv("TZ", "America/New_York");
+  // Already 19 December in London.
+  clock.now = new Date("2026-12-19T02:00:00Z");
+  given({ title: "Heat" });
+  await openTab();
+  await markDone("Heat");
+  expect(shown("Heat", "Date watched / read")).toBe("18 December 2026");
+  vi.unstubAllEnvs();
+});
+
+// Covers REQ-DONE-3
+test("half a date isn't saved: the one from before stays", async () => {
+  given({ title: "Heat" });
+  await openTab();
+  const date = (await mark("Heat")).getByLabelText<HTMLInputElement>("Date watched / read");
+  // What a browser says when I've deleted only the day. jsdom doesn't.
+  Object.defineProperty(date, "validity", { value: { badInput: true } });
+  fireEvent.change(date, { target: { value: "" } });
+  await user.tab();
+  await settled();
+  expect(date.value).toBe("2026-12-18");
+  expect(shown("Heat", "Date watched / read")).toBe("18 December 2026");
+});
+
+test("with “reduce motion” on, the page goes to the item at once instead of sliding", async () => {
+  motion.reduced = true;
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  given({ title: "Heat" });
+  await openTab();
+  await markDone("Heat");
+  expect(scroll).toHaveBeenLastCalledWith({ block: "center", behavior: "instant" });
+  motion.reduced = false;
+  await click("Heat", "Move back to To watch / read", DONE);
+  await waitFor(() => expect(scroll).toHaveBeenLastCalledWith({ block: "center", behavior: "smooth" }));
+  scroll.mockRestore();
+});
+
+// Covers REQ-DONE-3
 test("a rough date from before the calendar stays until I pick another", async () => {
   givenDone(given({ title: "Heat" }), { dateWatchedRead: "summer 2019" });
   await openTab();
@@ -273,6 +312,14 @@ test("a rough date from before the calendar stays until I pick another", async (
   await settled();
   expect(shown("Heat", "Date watched / read")).toBe("6 July 2019");
   expect(within(row("Heat", DONE)).queryByText(/^Now:/)).toBeNull();
+});
+
+// Covers REQ-DONE-3
+test("a day that doesn't exist, typed before the calendar, counts as a rough date", async () => {
+  givenDone(given({ title: "Heat" }), { dateWatchedRead: "31 February 2019" });
+  await openTab();
+  await click("Heat", "Edit", DONE);
+  expect(within(row("Heat", DONE)).getByText("Now: 31 February 2019")).toBeTruthy();
 });
 
 // Covers REQ-DONE-3

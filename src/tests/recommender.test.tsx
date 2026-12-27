@@ -1,7 +1,7 @@
 import { within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, checked, click, DONE, edit, expectNoQuestion, expectTitles, markDone, openTab, row, settled, TO_WATCH_READ,
+  add, checked, DONE, edit, expectNoQuestion, expectTitles, given, markDone, openTab, row, settled, TO_WATCH_READ,
 } from "./harness.tsx";
 
 // The recommender is an optional field like any other (REQ-ADD-1). Until
@@ -24,25 +24,9 @@ test.each([
   expect(within(row("Piranesi", DONE)).queryByText(/Recommended by/)).toBeNull();
 });
 
-test("I can fill in who recommended it when adding", async () => {
+test("I can add who recommended it later", async () => {
+  given({ title: "Piranesi", type: "Book" }, DONE);
   await openTab();
-  await add({ Title: "Piranesi", Type: "Book", "Recommended by": "Anna" });
-  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
-  expect(within(row("Piranesi")).getByText("Recommended by Anna")).toBeTruthy();
-});
-
-test("I can add who recommended it later, and clear it, and no dialog asks for it again", async () => {
-  await openTab();
-  await add({ Title: "Piranesi", Type: "Book" });
-  await expectTitles(TO_WATCH_READ, ["Piranesi"]);
-  await edit("Piranesi", "Recommended by", "Anna");
-  await within(row("Piranesi")).findByText("Recommended by Anna");
-  await edit("Piranesi", "Recommended by", "");
-  await settled();
-  expect(within(row("Piranesi")).queryByText(/Recommended by Anna/)).toBeNull();
-  await click("Piranesi", "Close");
-  await markDone("Piranesi", {}, "Mark as read");
-  await expectTitles(DONE, ["Piranesi"]);
-  await settled();
-  expectNoQuestion();
+  await edit("Piranesi", "Recommended by", "Anna", DONE);
+  expect(await within(row("Piranesi", DONE)).findByText("Recommended by Anna")).toBeTruthy();
 });

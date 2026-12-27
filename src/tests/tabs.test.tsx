@@ -1,9 +1,9 @@
-import { waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, answer, card, click, closeTab, DONE, drag, edit, editInOtherTab, expectMessage,
-  expectNoMessages, expectQuestion, expectTitles, expectUnsavedBox, given, givenDone, markDone, openTab, row, settled, switchTo,
-  titles, TO_WATCH_READ, typeInField, user,
+  add, answer, card, claude, click, closeTab, DONE, drag, edit, editInOtherTab, expectMessage,
+  expectNoMessages, expectQuestion, expectTitles, expectUnsavedBox, given, givenDone, mark, markDone, openTab, read, row,
+  settled, switchTo, titles, TO_WATCH_READ, typeInField, user,
 } from "./harness.tsx";
 
 function givenItems(...names: string[]) {
@@ -183,6 +183,22 @@ test.each([
   expect(titles(TO_WATCH_READ)).toEqual(["A"]);
   expect(titles(DONE)).toEqual(["Heat"]);
   expect(card("Heat", DONE)).toContain("5");
+});
+
+// Covers REQ-DONE-3, REQ-EDIT-6
+test("a date I pick right after marking done doesn't replace one Claude just saved", async () => {
+  givenItems("Heat");
+  const tab1 = await openTab();
+  const date = (await mark("Heat")).getByLabelText<HTMLInputElement>("Date watched / read");
+  fireEvent.change(date, { target: { value: "2026-12-20" } });
+  const { id, version } = await read("Heat");
+  await claude("edit_item", { id, version, field: "dateWatchedRead", value: "2026-12-05" });
+  await tab1.catchUp();
+  await user.tab();
+  // One box, with the date the way it's shown everywhere.
+  await expectUnsavedBox("20 December 2026");
+  expect(date.value).toBe("2026-12-05");
+  expect(card("Heat", DONE)).toContain("5 December 2026");
 });
 
 // Covers REQ-EDIT-6: a change to another field doesn't count
