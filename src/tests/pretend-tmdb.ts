@@ -100,6 +100,16 @@ export class PretendTmdb {
         .map(summary);
       return Response.json({ results: [...results, { id: 1, media_type: "person", name: what }] });
     }
+    const [, only] = /^\/3\/search\/(movie|tv)$/.exec(pathname) ?? [];
+    if (only) {
+      // Like the real one, it doesn't say what kind each is.
+      const year = Number(searchParams.get(only === "movie" ? "primary_release_year" : "first_air_date_year"));
+      const results = this.entries
+        .filter((entry) => (entry.kind ?? "movie") === only && entry.year === year && isFoundBy(entry, what))
+        .slice(0, 20)
+        .map((entry) => ({ ...summary(entry), media_type: undefined }));
+      return Response.json({ results });
+    }
     const entry = this.entries.find(({ kind = "movie", id }) => what === `${kind}/${id}`);
     if (!entry) return new Response("{}", { status: 404 });
     return Response.json({
@@ -142,6 +152,12 @@ export const HEAT: Entry = {
 export const HEAT_1986: Entry = { id: 22649, title: "Heat", year: 1986, genres: ["Action"] };
 export const CASINO: Entry = { id: 524, title: "Casino", year: 1995, genres: ["Drama", "Crime"] };
 export const CASINO_ROYALE: Entry = { id: 36557, title: "Casino Royale", year: 2006, genres: ["Action"] };
+export const OPPENHEIMER: Entry = { id: 872585, title: "Oppenheimer", year: 2023, genres: ["Drama", "History"] };
+/** Its other matches: one with the same title, and one from the same year. */
+export const OTHER_OPPENHEIMERS: Entry[] = [
+  { kind: "tv", id: 5834, title: "Oppenheimer", year: 1980, genres: ["Drama"] },
+  { id: 1, title: "Oppenheimer: The Real Story", year: 2023, genres: ["Documentary"] },
+];
 export const LITTLE_WOMEN_2019: Entry = { id: 331482, title: "Little Women", year: 2019, genres: ["Drama", "Romance"] };
 export const LITTLE_WOMEN_1994: Entry = { id: 9587, title: "Little Women", year: 1994, genres: ["Drama"] };
 export const BUDAPEST: Entry = { id: 120467, title: "The Grand Budapest Hotel", year: 2014, genres: ["Comedy"] };

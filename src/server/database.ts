@@ -33,7 +33,7 @@ export function openDatabase(file: string): DatabaseSync {
   return database;
 }
 
-const LATEST = 3;
+const LATEST = 4;
 
 function setUp(database: DatabaseSync) {
   // Only write when there's something to set up, so the app still opens when the disk is full.
@@ -47,7 +47,8 @@ function setUp(database: DatabaseSync) {
   // `versions` is explained in shared/types.ts.
   // `changes` has each change's number, the tab it was made in, and the item
   // before and after it, for undo.
-  // `year` and `genre` are only what I typed. What TMDB says is in `tmdb`.
+  // `year` and `genre` are only what I gave, or what Claude suggested if
+  // `is_year_suggested`. What TMDB says is in `tmdb`.
   database.exec("BEGIN IMMEDIATE");
   try {
     database.exec(`
@@ -88,6 +89,9 @@ function setUp(database: DatabaseSync) {
       const [movie, other] = (["Movie", "Other"] as const).map((type) => JSON.stringify(nothingFromTmdb(type)));
       database.exec(`ALTER TABLE items ADD COLUMN tmdb TEXT NOT NULL DEFAULT '${other}'`);
       database.prepare("UPDATE items SET tmdb = ? WHERE type = 'Movie'").run(movie!);
+    }
+    if (!columns.some(({ name }) => name === "is_year_suggested")) {
+      database.exec("ALTER TABLE items ADD COLUMN is_year_suggested INTEGER NOT NULL DEFAULT 0");
     }
     if (!database.prepare("SELECT 1 FROM state").get()) {
       database.prepare("INSERT INTO state VALUES (?, 0)").run(randomUUID());

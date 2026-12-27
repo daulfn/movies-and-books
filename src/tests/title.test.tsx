@@ -4,11 +4,12 @@ import { isSameTitle } from "../server/second-try.ts";
 import { Unreachable } from "../server/tmdb.ts";
 import {
   add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
-  expectNoQuestion, expectQuestion, expectTitles, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, row, settled,
-  tmdb, titles, TO_WATCH_READ, undoBar, user,
+  expectNoQuestion, expectQuestion, expectTitles, expectUnsavedBox, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, reopenTab,
+  row, settled, tmdb, titles, TO_WATCH_READ, typeInField, undoBar, user,
 } from "./harness.tsx";
 import {
   BUDAPEST, CASINO, CASINO_ROYALE, DARK, DUNE, type Entry, HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
+  OPPENHEIMER, OTHER_OPPENHEIMERS,
 } from "./pretend-tmdb.ts";
 
 const NOT_IN_TMDB = (title: string) =>
@@ -75,10 +76,10 @@ test("TITLE-4: TMDB unreachable", async () => {
 });
 
 // Covers REQ-TITLE-11, REQ-TITLE-14
-test("TITLE-5: No match, year and genre typed by me", async () => {
+test("TITLE-5: No match, year and genre added by me", async () => {
   await openTab();
   await addMovie("Anna's film", { Year: "2021", Genre: "Drama" });
-  await expectCard("Anna's film", "can't find in TMDB", "2021 · Drama (typed by me)", "Where to watch: unknown");
+  await expectCard("Anna's film", "can't find in TMDB", "2021 · Drama (added by me)", "Where to watch: unknown");
 });
 
 // Covers REQ-TITLE-12
@@ -98,7 +99,7 @@ test("TITLE-6: Changing the title runs the check again", async () => {
 // Covers REQ-TITLE-15
 test.each([
   ["Yes", "2014 · Comedy (from TMDB)"],
-  ["No", "2015 (typed by me)"],
+  ["No", "2015 (added by me)"],
 ] as const)("TITLE-7: My year differs from TMDB's (%s)", async (reply, shown) => {
   tmdb.entries = [BUDAPEST];
   await givenChecked("Grand Budapest Hotel", { year: "2015" });
@@ -118,7 +119,7 @@ test("TITLE-8: My genre differs from TMDB's", async () => {
   await openTab();
   await click("Grand Budapest Hotel", "pick a match");
   await pick("The Grand Budapest Hotel (2014)");
-  await expectCard("The Grand Budapest Hotel", "Adventure (typed by me)", "TMDB calls this Comedy");
+  await expectCard("The Grand Budapest Hotel", "Adventure (added by me)", "TMDB calls this Comedy");
   await click("The Grand Budapest Hotel", "Use TMDB's genre");
   await expectCard("The Grand Budapest Hotel", "Comedy (from TMDB)");
   expect(card("The Grand Budapest Hotel")).not.toMatch(/Adventure|TMDB calls this/);
@@ -339,6 +340,222 @@ test("TITLE-36: Only one match, with a different title", async () => {
   await addMovie("Opennheimer");
   await expectMatches("Oppenheimer (2023)");
   expect(card("Opennheimer")).toContain("pick a match");
+});
+
+// Covers REQ-TITLE-3, REQ-TITLE-14
+test("TITLE-37: The year I typed shows which match it is", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
+  await openTab();
+  await addMovie("Oppenheimer", { Year: "2023" });
+  await expectCard("Oppenheimer", "2023 (added by me)", "Drama, History (from TMDB)");
+  await settled();
+  expectNoQuestion();
+  expect(card("Oppenheimer")).not.toContain("pick a match");
+});
+
+/** The movie from 1995 isn't there any more: no poster, genre or where to watch. */
+const expectUnmatched = async (title: string, ...texts: string[]) => {
+  await expectCard(title, ...texts, "Where to watch: unknown");
+  expect(card(title)).not.toContain("from TMDB");
+  expect(within(row(title)).queryByRole("img")).toBeNull();
+};
+
+// Covers REQ-TITLE-19
+test("TITLE-39: I correct the year, and that one exists", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS];
+  await givenMatched(OPPENHEIMER);
+  await openTab();
+  await edit("Oppenheimer", "Year", "1980");
+  await expectCard("Oppenheimer", "1980 (added by me)", "Drama (from TMDB)");
+  await settled();
+  expectNoQuestion();
+  expect(app.myList.lists().toWatchRead[0]!.tmdb.match).toMatchObject({ kind: "tv", id: 5834 });
+  await expectTitles(TO_WATCH_READ, ["Oppenheimer"]);
+  // The year and the match are one change.
+  await clickUndoBar("Undo");
+  await expectCard("Oppenheimer", "2023 · Drama, History (from TMDB)");
+});
+
+// Covers REQ-TITLE-19
+test("TITLE-40: I change the year, and there's none from that year", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS];
+  await givenMatched(OPPENHEIMER);
+  await openTab();
+  const field = await edit("Oppenheimer", "Year", "1996");
+  await expectQuestion("TMDB has no “Oppenheimer” from 1996. Are you sure?");
+  await answer("No");
+  await expectCard("Oppenheimer", "2023 · Drama, History (from TMDB)");
+  expect(field.value).toBe("");
+  expect(undoBar("Undo").disabled).toBe(true);
+
+  await edit("Oppenheimer", "Year", "1996");
+  await answer("Yes");
+  await expectUnmatched("Oppenheimer", "1996 (added by me)", "can't find in TMDB");
+  await clickUndoBar("Undo");
+  await expectCard("Oppenheimer", "2023 · Drama, History (from TMDB)");
+  await clickUndoBar("Redo");
+  await expectUnmatched("Oppenheimer", "1996 (added by me)", "can't find in TMDB");
+
+  // The right year finds it again. Another wrong one isn't asked about, because there's no match to lose.
+  await edit("Oppenheimer", "Year", "1997");
+  await expectUnmatched("Oppenheimer", "1997 (added by me)", "can't find in TMDB");
+  await edit("Oppenheimer", "Year", "2023");
+  await expectCard("Oppenheimer", "2023 (added by me)", "Drama, History (from TMDB)");
+  await settled();
+  expectNoQuestion();
+});
+
+// Covers REQ-TITLE-19
+describe("changing a movie's year", () => {
+  test("a year in the future gets only one question, and none if TMDB has it", async () => {
+    tmdb.entries = [{ ...HEAT, id: 7, year: 2028 }];
+    await givenMatched(HEAT);
+    await openTab();
+    await edit("Heat", "Year", "2055");
+    await expectQuestion("TMDB has no “Heat” from 2055. Are you sure?");
+    await answer("Yes");
+    await expectUnmatched("Heat", "2055 (added by me)");
+    await settled();
+    expectNoQuestion();
+    await clickUndoBar("Undo");
+    await edit("Heat", "Year", "2028");
+    await expectCard("Heat", "2028 (added by me)", "Crime, Drama, Thriller (from TMDB)");
+    await settled();
+    expectNoQuestion();
+  });
+
+  test("several with that title and year: I pick, or nothing changes", async () => {
+    tmdb.entries = [HEAT_1986, { ...HEAT_1986, id: 3, kind: "tv", genres: ["Comedy"] }, { ...HEAT_1986, id: 4, title: "Heat Wave" }];
+    await givenMatched(HEAT);
+    await openTab();
+    await edit("Heat", "Year", "1986");
+    await expectMatches("Heat (1986)", "Heat (1986, TV show)");
+    await user.keyboard("{Escape}");
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
+    await edit("Heat", "Year", "1986");
+    await pick("Heat (1986, TV show)");
+    await expectCard("Heat", "1986 (added by me)", "Comedy (from TMDB)");
+    await clickUndoBar("Undo");
+    await edit("Heat", "Year", "1986");
+    await pick("None of these");
+    await expectUnmatched("Heat", "1986 (added by me)", "can't find in TMDB");
+  });
+
+  test("it finds a movie that's too far down in the normal search", async () => {
+    tmdb.entries = [...Array.from({ length: 25 }, (_, id) => ({ id: 100 + id, title: `Heat ${id}`, year: 2000 })), HEAT_1986];
+    await givenMatched(HEAT);
+    await openTab();
+    await edit("Heat", "Year", "1986");
+    await expectCard("Heat", "1986 (added by me)", "Action (from TMDB)");
+  });
+
+  test("if TMDB can't be reached, the year is saved, and the movie is checked again later", async () => {
+    await givenMatched(HEAT);
+    tmdb.state = "unreachable";
+    await openTab();
+    await edit("Heat", "Year", "1986");
+    await expectUnmatched("Heat", "1986 (added by me)", "not verified, TMDB unreachable");
+    await expectMessage("Couldn't check “Heat”: TMDB can't be reached. I saved it anyway, and I'll check it again the next time you use your list.");
+    // A year in the future still needs a yes.
+    await edit("Heat", "Year", "2055");
+    await expectQuestion("This year is in the future. Are you sure?");
+    await answer("No");
+    await expectCard("Heat", "1986 (added by me)");
+  });
+
+  test("it can turn it into a duplicate, so the app asks", async () => {
+    await givenMatched(HEAT_1986, {}, DONE);
+    await givenMatched(HEAT);
+    await openTab();
+    await edit("Heat", "Year", "1986");
+    await expectQuestion("“Heat” is already on Done. Do you still want to change it?");
+    await answer("No");
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
+    await edit("Heat", "Year", "1986");
+    await answer("Yes");
+    await expectCard("Heat", "1986 (added by me)", "Action (from TMDB)");
+  });
+
+  test("a movie that still says “pick a match” gets the one from that year, and keeps the label if there's none", async () => {
+    tmdb.entries = [HEAT, HEAT_1986];
+    await givenChecked("Heat");
+    await openTab();
+    await edit("Heat", "Year", "1990");
+    await expectCard("Heat", "1990 (added by me)", "pick a match");
+    await edit("Heat", "Year", "1986");
+    await expectCard("Heat", "1986 (added by me)", "Action (from TMDB)");
+    expect(card("Heat")).not.toContain("pick a match");
+  });
+
+  test("TMDB's own year needs no search, and a book none at all", async () => {
+    await givenMatched(HEAT, { year: "1996" });
+    given({ title: "Piranesi", type: "Book" });
+    await openTab();
+    tmdb.asked = [];
+    await edit("Heat", "Year", "1995");
+    await expectCard("Heat", "1995 (added by me)", "Crime, Drama, Thriller (from TMDB)");
+    await edit("Piranesi", "Year", "2020");
+    await expectCard("Piranesi", "2020 (added by me)");
+    expect(tmdb.asked).toEqual([]);
+  });
+
+  test("after adding, a yes to TMDB's year doesn't ask which one again", async () => {
+    tmdb.entries = [HEAT, HEAT_1986];
+    await openTab();
+    await addMovie("Heat", { Year: "1990" });
+    await pick("Heat (1995)");
+    await expectQuestion("TMDB has 1995. Do you want to replace your 1990?");
+    await answer("Yes");
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
+    await settled();
+    expectNoQuestion();
+  });
+
+  test.each([
+    ["TMDB has one from that year", [HEAT_1986, CASINO]], ["TMDB has none", [CASINO]],
+  ])("a title changed elsewhere meanwhile isn't mixed up with the old one: %s", async (_what, entries) => {
+    tmdb.entries = [...entries];
+    const id = await givenMatched(HEAT);
+    const search = vi.spyOn(app.tmdb, "searchInYear").mockImplementationOnce(async () => {
+      app.myList.edit(id, "title", "Casino");
+      return [];
+    });
+    await openTab();
+    await edit("Heat", "Year", "1986");
+    // What I typed isn't lost without a word.
+    await expectUnsavedBox("1986");
+    expect(search).toHaveBeenCalledOnce();
+    expectNoQuestion();
+    expect(app.myList.item(id)).toMatchObject({ title: "Casino", year: "" });
+  });
+
+  test("closing the tab: saved if there's nothing to ask, otherwise not", async () => {
+    tmdb.entries = [HEAT_1986];
+    await givenMatched(HEAT);
+    await openTab();
+    await typeInField("Heat", "Year", "1990");
+    await reopenTab();
+    await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
+    await typeInField("Heat", "Year", "1986");
+    await closeTab();
+    await waitFor(() => expect(app.myList.lists().toWatchRead[0]).toMatchObject({ year: "1986", tmdb: { genre: "Action" } }));
+  });
+});
+
+// Covers REQ-TITLE-3
+test("I pick as usual if two matches have the same title and year, or none has the year I typed", async () => {
+  tmdb.entries = [OPPENHEIMER, { ...OPPENHEIMER, id: 2, kind: "tv" }, ...OTHER_OPPENHEIMERS];
+  await openTab();
+  await addMovie("Oppenheimer", { Year: "2023" });
+  await expectMatches(
+    "Oppenheimer (2023)", "Oppenheimer (2023, TV show)", "Oppenheimer (1980, TV show)", "Oppenheimer: The Real Story (2023)",
+  );
+  await user.keyboard("{Escape}");
+  await clickUndoBar("Undo");
+  await expectTitles(TO_WATCH_READ, []);
+  await addMovie("Oppenheimer", { Year: "2001" });
+  await pick("Oppenheimer (1980, TV show)");
+  await expectQuestion("TMDB has 1980. Do you want to replace your 2001?");
 });
 
 // Covers REQ-TITLE-3
@@ -781,18 +998,17 @@ describe("changing a title or type", () => {
     tmdb.state = "unreachable";
     await openTab();
     await edit("Heat", "Title", "Heet");
-    await expectCard("Heet", "not verified, TMDB unreachable", "Best of all (typed by me)", "Where to watch: unknown");
+    await expectCard("Heet", "not verified, TMDB unreachable", "Best of all (added by me)", "Where to watch: unknown");
     expect(card("Heet")).not.toContain("1995");
   });
 });
 
 // Covers REQ-TITLE-14
-test("I can type my own year for a matched movie, and clearing it brings TMDB's back", async () => {
-  await givenMatched(HEAT);
+test("deleting my own year brings TMDB's back, if there's only one movie with that title", async () => {
+  await givenMatched(HEAT, { year: "1996" });
   await openTab();
-  const field = await edit("Heat", "Year", "1996");
-  await expectCard("Heat", "1996 (typed by me)");
-  await edit("Heat", "Year", "");
+  await expectCard("Heat", "1996 (added by me)");
+  const field = await edit("Heat", "Year", "");
   await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
   expect(field.value).toBe("");
   expect(field.placeholder).toBe("1995 (from TMDB)");

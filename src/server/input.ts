@@ -61,7 +61,7 @@ export function country(value: unknown): string {
 
 export function confirmed(body: Record<string, unknown>): ConfirmableQuestion[] {
   const answers = Array.isArray(body.confirmed) ? body.confirmed : [];
-  return (["duplicate", "future year"] as const).filter((question) => answers.includes(question));
+  return (["duplicate", "future year", "year not in TMDB"] as const).filter((question) => answers.includes(question));
 }
 
 export function newItem(value: unknown): NewItem {

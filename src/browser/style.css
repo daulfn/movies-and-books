@@ -54,6 +54,7 @@ li:has(> .poster) { --poster: 5.5rem; position: relative; align-content: start; 
 .type { color: var(--text); }
 .label { font-style: italic; }
 button.label { padding: 0 0.6rem; border-color: var(--accent); border-radius: 999px; color: var(--accent); font-style: normal; }
+.right-year { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 .tmdb-genre, .watch-unknown { color: var(--muted); font-size: 0.9rem; }
 .tmdb-genre button { margin-left: 0.35rem; padding: 0 0.6rem; }
 .old-details { padding: 0.5rem 0.65rem; background: var(--warn); border-radius: 6px; font-size: 0.9rem; }

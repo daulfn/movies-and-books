@@ -41,7 +41,7 @@ test("EDIT-30: A year in the future", async () => {
   await edit("Dune: Part Three", "Year", "2028");
   await expectQuestion(/This year is in the future\. Are you sure\?/);
   await answer("Yes");
-  await within(row("Dune: Part Three")).findByText("2028 (typed by me)");
+  await within(row("Dune: Part Three")).findByText("2028 (added by me)");
 });
 
 // Covers CON-10
@@ -50,7 +50,7 @@ test("EDIT-31: A year that isn't a number", async () => {
   await openTab();
   await edit("Piranesi", "Year", "abc");
   await expectMessage("The year isn’t a whole number.");
-  await within(row("Piranesi")).findByText("abc (typed by me)");
+  await within(row("Piranesi")).findByText("abc (added by me)");
 });
 
 // --- Requirements without an example of their own ---
@@ -65,7 +65,7 @@ test("a year in the future: No, or closing the tab, doesn't save it", async () =
   await edit("Dune: Part Three", "Year", "2028");
   await expectQuestion(/This year is in the future/);
   await reopenTab();
-  expect(within(row("Dune: Part Three")).getByText("2026 (typed by me)")).toBeTruthy();
+  expect(within(row("Dune: Part Three")).getByText("2026 (added by me)")).toBeTruthy();
 });
 
 // Covers REQ-EDIT-3
@@ -88,7 +88,7 @@ test("closing the tab while typing something that needs a question changes nothi
   await expectTitles(TO_WATCH_READ, ["Heat", "Heet"]);
   await typeInField("Heet", "Year", "2028");
   await reopenTab();
-  expect(within(row("Heet")).getByText("1995 (typed by me)")).toBeTruthy();
+  expect(within(row("Heet")).getByText("1995 (added by me)")).toBeTruthy();
 });
 
 // Covers REQ-EDIT-2 (its Undo is slice 1b)

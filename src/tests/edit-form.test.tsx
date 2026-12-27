@@ -104,7 +104,7 @@ test("a year in the future: the form closes after Yes, and stays open after No",
   await expectQuestion(/This year is in the future/);
   await answer("Yes");
   await expectClosed("Dune");
-  expect(card("Dune")).toContain("2029 (typed by me)");
+  expect(card("Dune")).toContain("2029 (added by me)");
 });
 
 // Covers REQ-EDIT-8

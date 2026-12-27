@@ -5,7 +5,7 @@ import {
   MY_COUNTRIES, nothingFromTmdb, withMoved,
 } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Found, Item, ListName, Lists, MatchId, NewItem, Outcome, Place,
+  ConfirmableQuestion, DoneExtras, EditableField, Found, Item, Label, ListName, Lists, MatchId, NewItem, Outcome, Place,
   TmdbDetails, UndoOutcome, Versions, WouldRecommend,
 } from "../shared/types.ts";
 import { isSameTitle } from "./second-try.ts";
@@ -95,6 +95,24 @@ export interface PickAnswers {
   confirmed: ConfirmableQuestion[];
   /** Left out: not asked yet. */
   replaceYear?: boolean;
+  /** The app picked it for me, as the only one it can be. */
+  isSure?: boolean;
+  /** I changed the year, and that's why a match is picked. */
+  year?: GivenYear;
+}
+
+export interface GivenYear {
+  /** Empty: I deleted it, so TMDB's shows. */
+  text: string;
+  /** Claude came up with it. */
+  isSuggested: boolean;
+}
+
+interface EditOptions {
+  /** For a year that Claude came up with. */
+  isYearSuggested?: boolean;
+  /** The movie loses its match and everything from TMDB, and gets this label. */
+  unmatched?: Label;
 }
 
 /** Everything that can be done to my list. All the rules are here, so every way in follows them. */
@@ -150,13 +168,13 @@ export class MyList {
       const { lastInsertRowid } = this.#database
         .prepare(
           `INSERT INTO items (title, type, year, genre, recommender, link, notes, date_added, position, times_asked,
-             tmdb)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+             tmdb, is_year_suggested)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
         )
         .run(
           title, type, year, clean("genre", newItem.genre), clean("recommender", newItem.recommender),
           clean("link", newItem.link), clean("notes", newItem.notes), this.#now().toISOString(), this.#bottom(),
-          JSON.stringify(tmdb),
+          JSON.stringify(tmdb), Number(year !== "" && newItem.isYearSuggested === true),
         );
       const id = Number(lastInsertRowid);
       const change = this.#record(from, "add", id, null, ["place"]);
@@ -168,10 +186,13 @@ export class MyList {
     });
   }
 
-  /** `partOf`: the number of the change this belongs to, when it answers a question about that change. */
+  /**
+   * `partOf`: the number of the change this belongs to, when it answers a question about that change.
+   * A movie's year also has to be checked in TMDB: Checks.changeYear does that.
+   */
   edit(
     id: number, field: EditableField, text: string, confirmed: ConfirmableQuestion[] = [], from: From = {},
-    partOf?: number,
+    partOf?: number, { isYearSuggested = false, unmatched }: EditOptions = {},
   ): Outcome {
     return this.#whole(() => {
       const row = this.#snapshot(id);
@@ -185,17 +206,23 @@ export class MyList {
         if (rating === "refused") return this.#refused(RATING_REFUSED);
         value = rating;
       }
-      if (value === row[field]) return this.#saved(id, null, messages);
+      // I can make Claude's year mine, but the other way round it's still mine.
+      const isAgreed = field === "year" && value === row.year && row.isYearSuggested && !isYearSuggested;
+      if (value === row[field] && !isAgreed) return this.#saved(id, null, messages);
+      // Then it's simply TMDB's year, if that's the same.
+      if (isAgreed && row.tmdb.label === null && row.tmdb.year === row.year.trim()) value = "";
       if (isOutOfDate(from, row, field)) return this.#changedElsewhere(id);
 
-      if (field === "year" && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
+      if (field === "year" && !isAgreed && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
         return this.#futureYear();
       }
       const after: Row = { ...row, [field]: value };
+      if (field === "year") after.isYearSuggested = value !== "" && isYearSuggested;
       const touched: Touched[] = [field];
       const checkTitle = after.type === "Movie" && (field === "title" || field === "type");
       if (checkTitle) after.tmdb = { ...row.tmdb, label: "not checked yet" };
       else if (field === "type") after.tmdb = nothingFromTmdb(after.type);
+      if (unmatched) after.tmdb = { ...nothingFromTmdb("Movie"), label: unmatched };
       if (after.tmdb !== row.tmdb) touched.push("tmdb");
 
       // For a movie, the question comes once its title is checked. If the tab is closing, it can't.
@@ -204,7 +231,7 @@ export class MyList {
         const duplicates = isSame(after, row) ? [] : this.#duplicates(after, id);
         if (duplicates.length > 0) return this.#duplicateQuestion(duplicates, "change it");
       }
-      for (const name of touched) if (name !== "place") this.#set(id, name, after[name]);
+      this.#setAll(id, touched, after);
       const whole = this.#whatItsPartOf(partOf, id, from);
       if (whole) this.#addTo(whole, touched);
       const change = whole?.id ?? this.#record(from, "edit", id, row, touched);
@@ -285,18 +312,21 @@ export class MyList {
   }
 
   /**
-   * The only match, if its title is the same as what I typed, and so is the year
-   * if I typed one (REQ-TITLE-3). Only when I add a movie or change its title.
+   * The match that's surely the right one: the only one with the same title as
+   * what I typed and the year that was given or, if TMDB has no other matches,
+   * the only one with the same title (REQ-TITLE-3). Only when I add a movie or
+   * change its title.
    */
   sureMatch(id: number, matches: Found[], partOf: number | undefined, from: From, typedYear?: string): Found | null {
     const row = this.#row(id);
     const whole = this.#whatItsPartOf(partOf, id, from);
-    const [match, ...others] = matches;
-    if (!row || !whole || !match || others.length > 0) return null;
-    if (whole.kind !== "add" && whole.before?.title === row.title) return null;
+    if (!row || !whole || (whole.kind !== "add" && whole.before?.title === row.title)) return null;
     const year = (typedYear ?? row.year).trim();
-    const isSameYear = !year || !match.year || year === match.year;
-    return isSameYear && isSameTitle(match.title, row.title) ? match : null;
+    const withTitle = matches.filter(({ title }) => isSameTitle(title, row.title));
+    const withYear = withTitle.filter((match) => year !== "" && match.year === year);
+    if (withYear.length === 1) return withYear[0]!;
+    const [only] = withTitle;
+    return only && matches.length === 1 && (!year || !only.year) ? only : null;
   }
 
   /**
@@ -305,16 +335,18 @@ export class MyList {
    * unanswered one means the change isn't made (REQ-EDIT-3).
    */
   pick(
-    id: number, picked: { match: MatchId; details: Details } | null, { confirmed, replaceYear }: PickAnswers,
+    id: number, picked: { match: MatchId; details: Details } | null,
+    { confirmed, replaceYear, isSure, year: given }: PickAnswers,
     from: From = {}, partOf?: number,
   ): Outcome {
     return this.#whole(() => {
       const row = this.#snapshot(id);
-      if (row?.type !== "Movie" || isOutOfDate(from, row, "tmdb")) return this.#changedElsewhere(id);
+      if (row?.type !== "Movie" || isOutOfDate(from, row, given ? "year" : "tmdb")) return this.#changedElsewhere(id);
       const whole = this.#whatItsPartOf(partOf, id, from);
       const isAdding = whole?.kind === "add";
 
       const after: Row = { ...row };
+      if (given) Object.assign(after, { year: given.text, isYearSuggested: given.text !== "" && given.isSuggested });
       if (picked) {
         after.title = cutToLimit("title", picked.details.title) || row.title;
         after.tmdb = this.#withDetails({ ...row.tmdb, label: null, match: picked.match }, picked.details);
@@ -322,19 +354,23 @@ export class MyList {
         after.tmdb = { ...nothingFromTmdb("Movie"), label: "can't find in TMDB" };
       }
       const { year } = after.tmdb;
-      const yearQuestion = row.year.trim() && year && row.year.trim() !== year
-        ? `TMDB has ${year}. Do you want to replace your ${row.year.trim()}?` : null;
+      // Once I've picked a match myself, a year that Claude suggested isn't needed any more (REQ-TITLE-14).
+      if (after.isYearSuggested && year && !isSure) Object.assign(after, { year: "", isYearSuggested: false });
+      const mine = after.year.trim();
+      const yearQuestion = mine && year && mine !== year ? `TMDB has ${year}. Do you want to replace your ${mine}?` : null;
       if (yearQuestion && !isAdding && replaceYear === undefined) {
         return { result: "year question", question: yearQuestion, lists: this.lists() };
       }
-      if (yearQuestion && replaceYear) after.year = "";
-      const duplicates = this.#duplicates(after, id);
+      if (year && replaceYear) after.year = "";
+      const { match: old, label } = row.tmdb;
+      const isSameMatch = label === null && old?.id === picked?.match.id && old?.kind === picked?.match.kind;
+      const duplicates = isSameMatch ? [] : this.#duplicates(after, id);
       if (duplicates.length > 0 && !isAdding && !confirmed.includes("duplicate")) {
         return this.#duplicateQuestion(duplicates, "change it");
       }
 
       const touched = (["title", "year"] as const).filter((field) => after[field] !== row[field]);
-      for (const field of ["tmdb", ...touched] as const) this.#set(id, field, after[field]);
+      this.#setAll(id, ["tmdb", ...touched], after);
       if (whole) this.#addTo(whole, ["tmdb", ...touched]);
       const change = whole?.id ?? this.#record(from, "edit", id, row, ["tmdb", ...touched]);
       return {
@@ -612,17 +648,18 @@ export class MyList {
       this.#database
         .prepare(
           `INSERT INTO items (id, title, type, year, genre, recommender, link, notes, date_watched_read, rating,
-             would_recommend, date_added, is_done, position, times_asked, versions, tmdb)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+             would_recommend, date_added, is_done, position, times_asked, versions, tmdb, is_year_suggested)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
         )
         .run(
           itemId, target.title, target.type, target.year, target.genre, target.recommender, target.link, target.notes,
           target.dateWatchedRead, target.rating, target.wouldRecommend, target.dateAdded, target.isDone,
           this.#bottom(), JSON.stringify(target.versions), JSON.stringify(target.tmdb),
+          Number(target.isYearSuggested),
         );
       this.#putBack(target);
     } else {
-      for (const field of touched) if (field !== "place") this.#set(itemId, field, target[field]);
+      this.#setAll(itemId, touched, target);
       if (touched.includes("place")) {
         this.#database
           .prepare("UPDATE items SET is_done = ? WHERE id = ?")
@@ -649,6 +686,14 @@ export class MyList {
       const position = positions[index]!;
       if (row.position !== position) setPosition.run(position, row.id);
     });
+  }
+
+  /** Everything that a change touched, except its place. */
+  #setAll(id: number, touched: Touched[], row: Row) {
+    for (const field of touched) if (field !== "place") this.#set(id, field, row[field]);
+    if (touched.includes("year")) {
+      this.#database.prepare("UPDATE items SET is_year_suggested = ? WHERE id = ?").run(Number(row.isYearSuggested), id);
+    }
   }
 
   #set(id: number, field: EditableField | "tmdb", value: string | number | TmdbDetails | null) {
@@ -727,14 +772,16 @@ export class MyList {
   #rows(where = "", ...values: number[]): Row[] {
     const rows = this.#database
       .prepare(
-        `SELECT id, title, type, year, genre, recommender, link, notes, date_watched_read AS dateWatchedRead,
+        `SELECT id, title, type, year, is_year_suggested AS isYearSuggested, genre, recommender, link, notes, date_watched_read AS dateWatchedRead,
            rating, would_recommend AS wouldRecommend, date_added AS dateAdded,
            is_done AS isDone, position, versions, tmdb
          FROM items ${where} ORDER BY position`,
       )
       .all(...values);
     const parsed = (value: unknown) => JSON.parse(String(value)) as unknown;
-    return rows.map((row) => ({ ...row, versions: parsed(row.versions), tmdb: parsed(row.tmdb) }) as unknown as Row);
+    return rows.map((row) => ({
+      ...row, isYearSuggested: row.isYearSuggested === 1, versions: parsed(row.versions), tmdb: parsed(row.tmdb),
+    }) as unknown as Row);
   }
 
   #snapshot(id: number): Snapshot | null {
@@ -846,7 +893,10 @@ function tmdbYear({ tmdb }: Comparable): string {
 /** Changes made before the title check existed have nothing from TMDB. */
 function readSnapshot(text: string): Snapshot {
   const snapshot = JSON.parse(text) as Snapshot;
-  return { ...snapshot, tmdb: snapshot.tmdb ?? nothingFromTmdb(snapshot.type) };
+  // From before these were added, they aren't there.
+  return {
+    ...snapshot, isYearSuggested: snapshot.isYearSuggested ?? false, tmdb: snapshot.tmdb ?? nothingFromTmdb(snapshot.type),
+  };
 }
 
 function duplicateQuestion(duplicates: Row[], change: string): string {

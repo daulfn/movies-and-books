@@ -68,6 +68,28 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     return send(request, [...confirmed, outcome.about]);
   }
 
+  /** Another year can mean another movie, so I may have to pick one, or say I'm sure (REQ-TITLE-19). */
+  async function changeYear(item: Item, value: string, version: number) {
+    const confirmed: ConfirmableQuestion[] = [];
+    let match: Picked | undefined;
+    for (;;) {
+      const outcome = await api.changeYear(item.id, value, version, confirmed, match);
+      if (outcome.result === "matches") {
+        const { matches, isGuess } = outcome;
+        const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
+        if (picked === "closed") return null;
+        match = picked;
+      } else if (outcome.result === "question") {
+        if (!(await askYesNo(outcome.question))) return null;
+        confirmed.push(outcome.about);
+      } else if (outcome.result === "year question") {
+        throw new Error("Only picking a match asks this.");
+      } else {
+        return outcome;
+      }
+    }
+  }
+
   function changedElsewhere(about: string, title: string): Result {
     say(about, [`${title} was changed elsewhere. Here's the latest.`]);
     return "changed elsewhere";
@@ -107,18 +129,21 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     if (outcome.result !== "matches") return outcome;
     // Gone meanwhile, e.g. deleted in another tab: nothing to ask.
     if (!item) return { lists: outcome.lists };
-    if (sure) return savePicked(item, sure, outcome.lists, partOf);
+    if (sure) return savePicked(item, sure, outcome.lists, partOf, true);
     const { matches, isGuess } = outcome;
     const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
     // Closed without picking: while adding, the duplicate question still comes (REQ-TITLE-3).
     return picked === "closed" ? outcome : savePicked(item, picked, outcome.lists, partOf);
   }
 
-  async function savePicked(item: Item, picked: Picked, lists: Lists, partOf?: number): Promise<Checked> {
+  /** `isSure`: the app picked it, not me. */
+  async function savePicked(
+    item: Item, picked: Picked, lists: Lists, partOf?: number, isSure = false,
+  ): Promise<Checked> {
     const confirmed: ConfirmableQuestion[] = [];
     let replaceYear: boolean | undefined;
     for (;;) {
-      const answers = { confirmed, replaceYear };
+      const answers = { confirmed, replaceYear, isSure };
       const outcome = await api.pick(item.id, picked, fieldVersion(item, "tmdb"), answers, partOf);
       if (outcome.result === "year question") {
         replaceYear = await askYesNo(outcome.question);
@@ -246,7 +271,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       const about = `${item.id} ${field}`;
       let latest = version;
       const result = await change(about, async () => {
-        const outcome = await send((answers) => api.edit(item.id, field, value, version, answers));
+        const outcome = field === "year"
+          ? await changeYear(item, value, version)
+          : await send((answers) => api.edit(item.id, field, value, version, answers));
         if (!outcome) return "not made";
         show(outcome.lists);
         if (outcome.result === "changed elsewhere") {
@@ -261,7 +288,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       return { result, version: latest };
     },
 
-    /** From the label "pick a match": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
+    /** From "pick a match", or a No to "Right year?": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
     pickMatch: (item: Item) =>
       change(TITLE_CHECK, async () => {
         const { duplicateQuestion } = await checkTitle(item.id, true);

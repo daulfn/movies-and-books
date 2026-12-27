@@ -66,9 +66,11 @@ export interface Item {
   id: number;
   title: string;
   type: Type;
-  /** Only what I typed, so it isn't always a number. TMDB's year is in `tmdb`. */
+  /** Only what I or Claude gave, so it isn't always a number. TMDB's year is in `tmdb`. */
   year: string;
-  /** Only what I typed. */
+  /** Claude came up with `year`. I didn't give it. */
+  isYearSuggested: boolean;
+  /** Only what I gave. */
   genre: string;
   recommender: string;
   link: string;
@@ -93,6 +95,8 @@ export interface NewItem {
   title: string;
   type?: Type;
   year?: string;
+  /** See Item. Left out: I gave it. */
+  isYearSuggested?: boolean;
   genre?: string;
   recommender?: string;
   link?: string;
@@ -129,7 +133,7 @@ export interface Updates {
 }
 
 /** The questions a change can need a Yes for, before it's made. */
-export type ConfirmableQuestion = "duplicate" | "future year";
+export type ConfirmableQuestion = "duplicate" | "future year" | "year not in TMDB";
 
 /** What happened to a change. Every outcome carries the latest lists. */
 export type Outcome =
@@ -157,6 +161,9 @@ export type Outcome =
   | { result: "refused"; messages: string[]; lists: Lists }
   /** Not made: this item was changed elsewhere, so the change was based on something out of date. */
   | { result: "changed elsewhere"; itemId: number; lists: Lists };
+
+/** What happened when a movie's year was changed. "matches": nothing saved yet, because I have to pick one first (REQ-TITLE-19). */
+export type YearOutcome = Outcome | { result: "matches"; matches: Found[]; isGuess: boolean; lists: Lists };
 
 /** What the title check found. The label is already saved. */
 export type CheckOutcome =

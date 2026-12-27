@@ -70,24 +70,26 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-TITLE-1` When I add a movie, the app **searches TMDB** for what I typed. If TMDB finds nothing, the app searches again with parts of the title (at most 9 more searches), and offers only titles spelled almost the same as mine. A movie can also be found by its original title, but the matches show only the English one. Titles TMDB marks as adult are offered like any others.
 - `REQ-TITLE-2` **TV shows count as movies.** The app searches TMDB's movies and TV shows, and each match says which it is, e.g. "Dark (2017, TV show)". For a TV show, the year is the year it first aired, and it counts as done when I decide I've finished it.
-- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one**. If there is **only one match, and its title is the same as what I typed** (capitals, accents and punctuation don't matter), the app picks it for me when I add a movie or change its title, in the browser or through Claude. If I typed a year that differs from TMDB's, I pick as usual. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches. I can close the box without choosing, with Esc or by clicking outside it. The movie then shows a "pick a match" button, which opens the box again. When I'm adding the movie, the app still asks about duplicates, comparing only titles.
+- `REQ-TITLE-3` It shows the **closest matches with their year** (and a poster where available), and I **pick the right one**. If there is **only one match, and its title is the same as what I typed** (capitals, accents and punctuation don't matter), the app picks it for me when I add a movie or change its title, in the browser or through Claude. If a year is given, and **only one match has the same title and that year**, the app picks it, even if there are other matches. If I typed a year that differs from TMDB's, I pick as usual. Example: "Little Women: 2019 or 1994?" It shows at most 20 matches. If none of them is right, I choose "None of these": the title is saved as I typed it and marked "can't find in TMDB", the same as when nothing matches. I can close the box without choosing, with Esc or by clicking outside it. The movie then shows a "pick a match" button, which opens the box again. When I'm adding the movie, the app still asks about duplicates, comparing only titles.
 - `REQ-TITLE-4` The chosen movie's **official title, year and genre** are saved. For genre, all the genres TMDB gives are saved, e.g. “Crime, Drama, Thriller”.
 - `REQ-TITLE-5` If **nothing matches**, it is saved as I typed it, with no question about the title, and the app tells me. It is marked **"can't find in TMDB"**. Nothing happens automatically: I can edit the title, or ask Claude to check it again.
 - `REQ-TITLE-6` If **TMDB can't be reached**, I can save it as typed. It is marked **"not verified, TMDB unreachable"**. If TMDB says there are too many searches, the app waits and tries again by itself, a little longer each time, for about 30 seconds before it counts as unreachable.
 - `REQ-TITLE-7` Movies marked "not verified, TMDB unreachable" are **checked again automatically** whenever I use my list, in the browser or through Claude. If TMDB still can't be reached, nothing changes. If TMDB finds matches, the movie is marked "pick a match" until I pick one, now or later. The label is a button that shows the matches; Claude can show them too. If it finds none, the movie is marked "can't find in TMDB". A movie marked “pick a match” isn’t checked again automatically: when I click the label, the app searches TMDB again, so the matches are up to date.
-- `REQ-TITLE-8` **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or ask Claude to check it again.
+- `REQ-TITLE-8` **Once I've picked a match, it's settled.** The app doesn't check that movie again unless I change its title or year, or ask Claude to check it again.
 - `REQ-TITLE-9` **Movies added before the title check existed** (in slice 1) are marked **"not checked yet"**. Once the check is built (slice 2), they are checked automatically the next time I use my list, exactly like movies marked "not verified, TMDB unreachable". A movie whose check hasn't finished, e.g. because the laptop was shut down, is marked the same way and checked the same way.
 - `REQ-TITLE-10` Every such label says **why** the title isn't verified, never just "not verified".
 - `REQ-TITLE-11` When a movie is saved without a match, I can type its **year and genre myself** (both optional). Where to watch shows **"unknown"**.
 - `REQ-TITLE-12` The check runs again **whenever I change a movie's title**, whether I edit it myself or ask Claude to.
 - `REQ-TITLE-13` **Outdated TMDB details are cleared.** If a movie's new title finds no match, or TMDB can't be reached, the year, genre and where to watch that came from TMDB are cleared, and the new title gets the usual label. If I change a movie's type to something else (e.g. Book), the TMDB year, genre, where to watch and label are cleared. Anything I typed myself always stays. If I change an item's type to Movie, the title check runs, as when I change a title. (Undo brings the old details back.) If a movie’s new title finds matches and I haven’t picked one yet, the old year, genre and where to watch are kept, with a warning that they may be for the old title, e.g. “These details may be for the old title. Pick a match to update them.” When I pick a match, its details replace them.
-- `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB" or "typed by me". I can always type or change the year and genre myself, for any type of item; a value I type shows "typed by me". Until TMDB is built (slice 2), year and genre are only ever typed by me. For a matched movie, if I clear a year or genre I typed, TMDB's comes back. If my genre differs from TMDB's, the app shows TMDB's next to it.
+- `REQ-TITLE-14` Year and genre show **where they came from**: "from TMDB", "added by me" or "suggested by Claude". I can always type or change the year and genre myself, for any type of item; a value I give shows "added by me", whether I type it or tell Claude. Until TMDB is built (slice 2), year and genre are only ever added by me. For a matched movie, if I clear a genre I typed, TMDB's comes back (for the year, see `REQ-TITLE-19`). If my genre differs from TMDB's, the app shows TMDB's next to it.
+  - **Claude's years:** Claude may suggest a movie's year to find the right match, and tells me when it did. The year then shows "suggested by Claude", and next to it the app asks "Right year?", with Yes and No. Yes → the year shows "from TMDB", or "added by me" if the movie has no match. No → the app shows the matches, and once I pick one, the year shows "from TMDB". I don't have to answer. If Claude doesn't tell the app that a year came from me, it shows "suggested by Claude".
 - `REQ-TITLE-15` When a movie I typed by hand **gets verified later**:
   - **Year:** if mine differs from TMDB's, the app tells me TMDB's year and asks. It's replaced only if I agree.
   - **Genre:** genre is partly a matter of taste, so mine stays. The app shows TMDB's genre next to it ("TMDB calls this Comedy"), and I can switch to it if I want.
 - `REQ-TITLE-16` **Only movies are checked.** Books, videos, podcasts and other items are saved as typed, with **no label**: the check doesn't apply to them, so nothing failed. (A book database could come in a later slice.)
 - `REQ-TITLE-17` The same check happens when I add a movie **by chatting with Claude**: Claude shows me the matches and asks which one I mean.
 - `REQ-TITLE-18` A matched movie's card shows its **poster** from TMDB, where TMDB has one, on To watch / read and on Done. Other items show none. The app saves the picture on my laptop, and gets it from TMDB only when it doesn't have it, or when the movie's details are looked up again after 6 months (`REQ-WATCH-6`). The poster is kept, replaced and cleared together with the year and genre from TMDB. Saved pictures aren't part of the backups.
+- `REQ-TITLE-19` **Changing a movie's year** checks it in TMDB again, in the browser or through Claude. If only one match has the same title and the new year, the app picks it. If there are several, I pick. If there is none and the movie had a match, the app asks if I'm sure (also for a year in the future; it doesn't ask about that as well). Yes → the year is saved, the details from TMDB are cleared, and the movie is marked "can't find in TMDB". No → nothing changes. If I delete the year, the app shows the matches, and I pick one; if there is only one match, with the same title, the app picks it. If I close the box without picking, nothing changes. If TMDB can't be reached, it works as when I change a title: the year is saved, the details from TMDB are cleared, and the movie is checked again later.
 
 ### 3.3 Two lists: "To watch / read" and "Done"
 
@@ -308,12 +310,12 @@ These become the tests. How to read them:
 - **Then** the app says it couldn't check the title
 - **And** I can save it, marked "not verified, TMDB unreachable"
 
-**TITLE-5: No match, year and genre typed by me** *(slice 2)* · covers `REQ-TITLE-11`, `REQ-TITLE-14`
+**TITLE-5: No match, year and genre added by me** *(slice 2)* · covers `REQ-TITLE-11`, `REQ-TITLE-14`
 
 - **Given** I'm adding a movie and TMDB finds no match
 - **When** I add it with year 2021 and genre "Drama" typed myself
 - **Then** it is marked "can't find in TMDB"
-- **And** year and genre show "typed by me", and where to watch shows "unknown"
+- **And** year and genre show "added by me", and where to watch shows "unknown"
 
 **TITLE-6: Changing the title runs the check again** *(slice 2)* · covers `REQ-TITLE-12`
 
@@ -327,13 +329,13 @@ These become the tests. How to read them:
 - **Given** I typed year 2015 for an unverified movie
 - **When** it is verified as "The Grand Budapest Hotel (2014)"
 - **Then** the app says TMDB has 2014 and asks whether to replace my 2015
-- **And** when I agree, the year is 2014, shown "from TMDB"; if I decline, it stays 2015, shown "typed by me"
+- **And** when I agree, the year is 2014, shown "from TMDB"; if I decline, it stays 2015, shown "added by me"
 
 **TITLE-8: My genre differs from TMDB's** *(slice 2)* · covers `REQ-TITLE-15`
 
 - **Given** I typed genre "Adventure" for an unverified movie
 - **When** it is verified, and TMDB's genre is "Comedy"
-- **Then** my genre stays "Adventure", shown "typed by me"
+- **Then** my genre stays "Adventure", shown "added by me"
 - **And** the app shows "TMDB calls this Comedy", with an option to use it
 
 **TITLE-9: Books aren't checked** *(slice 2)* · covers `REQ-TITLE-16`
@@ -514,6 +516,32 @@ These become the tests. How to read them:
 - **Given** TMDB's only match for "Opennheimer" is "Oppenheimer (2023)"
 - **When** I add "Opennheimer"
 - **Then** the app shows the match and asks me to pick it
+
+**TITLE-37: The year I typed shows which match it is** *(slice 2)* · covers `REQ-TITLE-3`, `REQ-TITLE-14`
+
+- **Given** TMDB has several matches for "Oppenheimer", and only one with that title is from 2023
+- **When** I add "Oppenheimer" with the year 2023 in the browser
+- **Then** that match is picked without asking me, and the year shows "added by me"
+
+**TITLE-38: I delete the year** *(slice 3)* · covers `REQ-TITLE-19`
+
+- **Given** Claude added "Oppenheimer" and suggested 2023, and TMDB has several movies with that title
+- **When** I delete the year
+- **Then** the app shows the matches with their years and asks which one I mean
+- **And** if I close the box without picking, the year is still 2023
+
+**TITLE-39: I correct the year, and that one exists** *(slice 2)* · covers `REQ-TITLE-19`
+
+- **Given** "Oppenheimer" on my list is the one from 2023, and TMDB also has an "Oppenheimer" from 1980
+- **When** I change the year to 1980
+- **Then** the item on my list is now the one from 1980, with its poster, genre and where to watch
+
+**TITLE-40: I change the year, and there's none from that year** *(slice 2)* · covers `REQ-TITLE-19`
+
+- **Given** "Oppenheimer" on my list is the one from 2023, and TMDB has none from 1996
+- **When** I change the year to 1996
+- **Then** the app asks "TMDB has no “Oppenheimer” from 1996. Are you sure?"
+- **And** if I say yes, the year is 1996, with no poster, genre or where to watch; if I say no, it's still the one from 2023
 
 ### NUDGE *(removed: the app doesn't ask who recommended an item)*
 
@@ -896,7 +924,7 @@ These become the tests. How to read them:
 - **Given** "Dune: Part Three" is on my list as a movie not matched in TMDB, with no year, and it's 2026
 - **When** I type the year 2028 and leave the field
 - **Then** the app asks "This year is in the future. Are you sure?"
-- **And** when I answer Yes, the year is 2028, shown "typed by me"
+- **And** when I answer Yes, the year is 2028, shown "added by me"
 
 **EDIT-31: A year that isn't a number** *(slice 1a)* · covers `CON-10`
 
@@ -1169,6 +1197,14 @@ These become the tests. How to read them:
 - **When** I ask Claude where to watch Heat
 - **Then** Claude says it couldn't look it up, and how to save the key again
 - **And** when I ask what's on my list, Claude doesn't mention the key
+
+**CHAT-26: Claude suggests the year** *(slice 3)* · covers `REQ-TITLE-3`, `REQ-TITLE-14`
+
+- **Given** TMDB has several matches for "Oppenheimer", and only one with that title is from 2023
+- **When** I ask Claude to add "Oppenheimer" without giving a year, and Claude suggests 2023
+- **Then** that match is picked, and the year shows "suggested by Claude"
+- **And** when I answer "Right year?" with Yes, the year shows "from TMDB"
+- **And** when I answer No, I can pick another match
 
 ## 5. Not in v1 (later)
 
