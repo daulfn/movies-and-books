@@ -53,7 +53,7 @@ test("a list from slice 1b survives the update, with its movies not checked yet"
 
   const database = openDatabase(file);
   const after = database.prepare("SELECT * FROM items ORDER BY id").all();
-  expect(after.map(({ tmdb: _tmdb, ...item }) => item)).toEqual(before.map((item) => ({ ...item })));
+  expect(after.map(({ tmdb: _tmdb, ...item }) => item)).toEqual(before.map((item) => ({ ...item, is_year_suggested: 0 })));
 
   const myList = new MyList(database);
   const { listId, revision, toWatchRead, done } = myList.lists();
@@ -69,5 +69,28 @@ test("a list from slice 1b survives the update, with its movies not checked yet"
 
   // Opening it again changes nothing more.
   openDatabase(file).close();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// Covers REQ-TITLE-14, CON-3
+test("a list from before Claude's years were marked survives the update, and earlier changes can still be undone", () => {
+  const folder = mkdtempSync(join(tmpdir(), "movies-and-books-update-"));
+  const file = join(folder, "list.sqlite");
+  const first = openDatabase(file);
+  const id = Number((new MyList(first).add({ title: "Heat", year: "1995" }) as { itemId: number }).itemId);
+  const deleted = new MyList(first).delete(id, { tab: "tab" }) as { change: number };
+  // Exactly as version 3 had it.
+  first.exec(`
+    ALTER TABLE items DROP COLUMN is_year_suggested;
+    UPDATE changes SET before = json_remove(before, '$.isYearSuggested'), after = json_remove(after, '$.isYearSuggested');
+    PRAGMA user_version = 3;
+  `);
+  first.close();
+
+  const database = openDatabase(file);
+  const myList = new MyList(database);
+  expect(myList.undo([deleted.change], "tab").result).toBe("undone");
+  expect(myList.item(id)).toMatchObject({ title: "Heat", year: "1995", isYearSuggested: false });
+  database.close();
   rmSync(folder, { recursive: true, force: true });
 });

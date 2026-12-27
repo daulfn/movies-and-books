@@ -66,9 +66,11 @@ export interface Item {
   id: number;
   title: string;
   type: Type;
-  /** Only what I typed, so it isn't always a number. TMDB's year is in `tmdb`. */
+  /** Only what I or Claude gave, so it isn't always a number. TMDB's year is in `tmdb`. */
   year: string;
-  /** Only what I typed. */
+  /** Claude came up with `year`. I didn't give it. */
+  isYearSuggested: boolean;
+  /** Only what I gave. */
   genre: string;
   recommender: string;
   link: string;
@@ -93,6 +95,8 @@ export interface NewItem {
   title: string;
   type?: Type;
   year?: string;
+  /** See Item. Left out: I gave it. */
+  isYearSuggested?: boolean;
   genre?: string;
   recommender?: string;
   link?: string;

@@ -62,7 +62,7 @@ test("Refresh also updates the year and genre from TMDB, but what I typed stays"
   await openTab();
   await edit(BUDAPEST.title, "Year", "2015");
   await edit(BUDAPEST.title, "Genre", "Adventure");
-  await waitFor(() => expect(card(BUDAPEST.title)).toContain("Adventure (typed by me)"));
+  await waitFor(() => expect(card(BUDAPEST.title)).toContain("Adventure (added by me)"));
   tmdb.entries = [{ ...HEAT, year: 1996, genres: ["Crime"] }, { ...BUDAPEST, year: 2016, genres: ["Drama"] }];
   expect(card("Heat")).toContain("1995 · Crime, Drama, Thriller (from TMDB)");
   await click(BUDAPEST.title, "Refresh");
@@ -70,7 +70,7 @@ test("Refresh also updates the year and genre from TMDB, but what I typed stays"
   await click("Heat", "Refresh");
   await waitFor(() => expect(card("Heat")).toContain("1996 · Crime (from TMDB)"));
   await waitFor(() => expect(card(BUDAPEST.title)).toContain("TMDB calls this Drama"));
-  expect(card(BUDAPEST.title)).toContain("2015 · Adventure (typed by me)");
+  expect(card(BUDAPEST.title)).toContain("2015 · Adventure (added by me)");
 });
 
 // Covers REQ-WATCH-4
@@ -242,6 +242,6 @@ test("if only the year or the genre is from TMDB, each says where it came from",
   await givenMatched(HEAT);
   await openTab();
   await edit("Heat", "Year", "1996");
-  await waitFor(() => expect(card("Heat")).toContain("1996 (typed by me)"));
+  await waitFor(() => expect(card("Heat")).toContain("1996 (added by me)"));
   expect(card("Heat")).toContain("Crime, Drama, Thriller (from TMDB)");
 });

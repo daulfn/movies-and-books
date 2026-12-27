@@ -35,6 +35,10 @@ const id = { type: "integer", description: "The item's id." };
 const version = { type: "string", description: "The item's version, exactly as you last got it." };
 const change = { type: "integer", description: "The change's number, from the answer to that change." };
 const partOf = { type: "integer", description: "Only when \"how\" says so: the number of the change this belongs to." };
+const isYearFromUser = {
+  type: "boolean",
+  description: "Whether the user gave you the year themselves, or said yes to it. Left out, or false: you suggested it, and the app shows that.",
+};
 const confirmed = {
   type: "array",
   items: { type: "string", enum: ["duplicate", "future year"] },
@@ -65,11 +69,12 @@ export const CLAUDE_ACTIONS = {
   add_item: {
     title: "Add an item",
     description:
-      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB. If there's only one match, with the same title, it's picked already. Otherwise, \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a year, genre, link or notes yourself. If they left something out, such as who recommended it, don't ask for it.",
+      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB. If there's only one match with the same title, and with the same year if you pass one, it's picked already. Otherwise, \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a genre, link or notes yourself. A movie's year is the exception: if they didn't give one, but you know which movie they mean, you may add its year to find the right match. If it could be more than one movie, leave the year out, so they can pick. If they left something out, such as who recommended it, don't ask for it.",
     properties: {
       title: { type: "string" },
       type: { type: "string", enum: [...TYPES], description: "Left out: Movie. A TV show is a Movie too." },
       year: { type: "string" },
+      isYearFromUser,
       genre: { type: "string" },
       recommender: { type: "string", description: "Who or what recommended it, e.g. \"Anna\"." },
       link: { type: "string" },
@@ -90,6 +95,7 @@ export const CLAUDE_ACTIONS = {
         ],
       },
       value: { type: "string", description: `For type: ${TYPES.join(", ")}. For rating: 1 to 5. For wouldRecommend: Yes or No. For dateWatchedRead: ${WHEN}` },
+      isYearFromUser: { ...isYearFromUser, description: `Only for the field year. ${isYearFromUser.description}` },
       confirmed, partOf,
     },
     required: ["id", "version", "field", "value"],

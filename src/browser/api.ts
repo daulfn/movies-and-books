@@ -129,10 +129,10 @@ export function createApi({
     /** `partOf`: the number of the change that needs this check. `isFresh`: ask TMDB even if it was just asked. */
     check: (id: number, isFresh: boolean, partOf?: number) =>
       request<CheckOutcome>("POST", `items/${id}/check`, { isFresh, partOf }),
-    /** Picks a match, or none of them (null). As part of another change, it's undone together with it. */
+    /** Picks a match, or none of them (null). `isSure`: the app picked it, not me. As part of another change, it's undone together with it. */
     async pick(
       id: number, match: MatchId | null, version: number,
-      answers: { confirmed: ConfirmableQuestion[]; replaceYear?: boolean }, partOf?: number,
+      answers: { confirmed: ConfirmableQuestion[]; replaceYear?: boolean; isSure: boolean }, partOf?: number,
     ): Promise<Outcome> {
       const picked = match && { kind: match.kind, id: match.id };
       const outcome = await request<Outcome>("POST", `items/${id}/match`, { match: picked, version, ...answers, partOf });

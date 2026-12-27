@@ -110,7 +110,8 @@ export class ClaudeActions {
   readonly #actions: Record<ClaudeActionName, (request: Request) => Answer | Promise<Answer>> = {
     see_list: (request) => this.#seeList(request),
     see_item: ({ id }) => this.#withItem(number(id), {}),
-    add_item: (request) => this.#add(newItem(withTextYear(request))),
+    add_item: (request) =>
+      this.#add({ ...newItem(withTextYear(request)), isYearSuggested: request.isYearFromUser !== true }),
     edit_item: (request) => this.#edit(request),
     mark_done: (request) => this.#markDone(request),
     move_back: (request) => this.#moveBack(request),
@@ -219,21 +220,23 @@ export class ClaudeActions {
     const change = this.#myList.newClaudeNumber();
     const from = { tab: claudeTab(change) };
     const ask: Ask[] = [];
-    const aboutYear: string[] = [];
+    const year = item.year?.trim() ?? "";
+    const suggested = year && item.isYearSuggested ? [suggestedYear(year)] : [];
+    const notSavedYet: string[] = [];
     let outcome = this.#myList.add(item, [], from);
     if (outcome.result === "question") {
       // It's saved even if I don't answer, but without that year.
       ask.push({
         question: outcome.question,
-        how: `For yes, use edit_item with field: year, value: ${item.year}, confirmed: ["future year"], partOf: ${change}. For no, ask which year it is.`,
+        how: `For yes, use edit_item with field: year, value: ${item.year}, isYearFromUser: true, confirmed: ["future year"], partOf: ${change}. For no, ask which year it is.`,
       });
-      aboutYear.push(`It was added without the year ${item.year}. The year is saved only if you say yes.`);
+      notSavedYet.push(`It was added without the year ${item.year}. The year is saved only if you say yes.`);
       outcome = this.#myList.add({ ...item, year: "" }, [], from);
     }
     if (outcome.result !== "saved") return notSaved(...("messages" in outcome ? outcome.messages : []));
 
     const { itemId: id, messages } = outcome;
-    const tell = [...messages, ...aboutYear];
+    const tell = [...messages, ...suggested, ...notSavedYet];
     const whole = this.#whole(change, id);
     if (!outcome.checkTitle) {
       ask.push(...askAboutAdding(outcome, change));
@@ -242,11 +245,14 @@ export class ClaudeActions {
     const checked = await this.#checks.check(id, false, from, whole?.id, item.year);
     const picked = await this.#pickSure(checked, id, from, whole?.id);
     if (picked?.result === "saved") {
-      // TMDB has the year I was asked about, so there's nothing to be sure of.
-      const isYearKnown = this.#myList.item(id)?.tmdb.year === item.year?.trim();
-      const stillAsked = isYearKnown ? [] : ask;
+      const isYearKnown = this.#myList.item(id)?.tmdb.year === year;
+      if (isYearKnown && ask.length > 0) {
+        // TMDB has the year I was asked about, so there's nothing to be sure of.
+        this.#myList.edit(id, "year", year, ["future year"], from, whole?.id, item.isYearSuggested);
+      }
       return this.#finish(
-        { ...picked, messages: isYearKnown ? messages : tell }, id, change, [...stillAsked, ...askAboutAdding(picked, change)],
+        { ...picked, messages: isYearKnown ? [...messages, ...suggested] : tell }, id, change,
+        [...(isYearKnown ? [] : ask), ...askAboutAdding(picked, change)],
       );
     }
     const { matches, duplicateQuestion = null } = "duplicateQuestion" in checked ? { matches: undefined, ...checked } : {};
@@ -269,7 +275,12 @@ export class ClaudeActions {
       ? { change: whole.number, from: { tab: claudeTab(whole.number), seen: this.#seen(request.version) } }
       : this.#newChange(request);
 
-    const outcome = this.#myList.edit(id, field, value, answers, from, whole?.id);
+    const isYearSuggested = field === "year" && value.trim() !== "" && request.isYearFromUser !== true;
+    const outcome = this.#myList.edit(id, field, value, answers, from, whole?.id, isYearSuggested);
+    // Not if nothing changed, because it can still be mine then.
+    if (isYearSuggested && outcome.result === "saved" && outcome.change !== null) {
+      outcome.messages.push(suggestedYear(value.trim()));
+    }
     if (outcome.result !== "saved" || !outcome.checkTitle) return this.#finish(outcome, id, change);
 
     const isPartOf = this.#whole(change, id)?.id;
@@ -293,7 +304,7 @@ export class ClaudeActions {
     checked: CheckOutcome, id: number, { tab }: From, partOf?: number, confirmed: ConfirmableQuestion[] = [],
   ): Promise<Outcome | null> {
     if (checked.result !== "matches" || !checked.sure) return null;
-    return this.#checks.pick(id, checked.sure, { confirmed }, { tab }, partOf);
+    return this.#checks.pick(id, checked.sure, { confirmed, isSure: true }, { tab }, partOf);
   }
 
   /** The new title had to be saved to check it. Until I say yes, it isn't changed (REQ-EDIT-3). */
@@ -360,8 +371,8 @@ export class ClaudeActions {
     const { title, type, tmdb } = found.item;
     if (type !== "Movie") return this.#withItem(id, { tell: ["Only movies are checked in TMDB."] });
     const isMatched = tmdb.match !== null && tmdb.label === null;
-    const checked = isMatched ? await this.#checks.searchAgain(title) : await this.#checks.check(id, true, {});
-    if (typeof checked === "object" && checked.result === "matches") {
+    const checked = await this.#checks.check(id, true, {});
+    if (checked.result === "matches") {
       return this.#withItem(id, { ask: [askWhich()], ...seeMatches(checked) });
     }
     if (checked.result === "too late") return this.#withItem(id, notSaved("It was changed elsewhere meanwhile. Here's the latest."));
@@ -440,6 +451,8 @@ export class ClaudeActions {
 const notSaved = (...tell: string[]): Answer => ({ saved: false, tell });
 
 const GONE = notSaved("This item isn't on the list any more. Nothing was saved. Read the list again.");
+
+const suggestedYear = (year: string) => `Claude suggested the year ${year}.`;
 
 const confirmAgain = (about: ConfirmableQuestion) =>
   `It isn't changed yet. For yes, do the same again with the latest version, and add confirmed: ["${about}"]. For no, do nothing.`;

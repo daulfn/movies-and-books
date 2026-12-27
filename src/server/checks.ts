@@ -49,12 +49,14 @@ export class Checks {
   }
 
   /**
-   * `fresh`: ask TMDB even if it was just asked. `partOf`: the change that needs this check.
+   * `fresh`: I asked for this check myself, so TMDB is asked even if it was just asked. `partOf`: the change that needs this check.
    * `typedYear`: a year I typed that isn't saved yet.
    */
   async check(id: number, fresh: boolean, from: From, partOf?: number, typedYear?: string): Promise<CheckOutcome> {
     const before = this.#myList.item(id);
-    const answer = await this.#check(id, fresh);
+    // It keeps its match until I pick another, whatever TMDB finds.
+    const isMatched = before?.type === "Movie" && before.tmdb.match !== null && before.tmdb.label === null;
+    const answer = isMatched ? await this.#search(before.title, fresh) : await this.#check(id, fresh);
     const lists = this.#myList.lists();
     if (answer === "too late") return { result: "too late", lists };
     if (typeof answer === "object") {
@@ -64,18 +66,15 @@ export class Checks {
     }
     const title = before?.title ?? "";
     // A movie marked "pick a match" isn't checked again by itself (REQ-TITLE-7).
-    const isPicking = before?.tmdb.label === "pick a match";
+    const isPicking = isMatched || before?.tmdb.label === "pick a match";
+    const notFound = isMatched
+      ? `“${title}” isn't in TMDB. It keeps its match.`
+      : `Just so you know, “${title}” isn't in TMDB. ${isPicking ? "" : "I saved it anyway. "}If you change the title, I'll check it again.`;
     const message = answer === "none"
-      ? `Just so you know, “${title}” isn't in TMDB. ${isPicking ? "" : "I saved it anyway. "}If you change the title, I'll check it again.`
+      ? notFound
       : `Couldn't check “${title}”: TMDB can't be reached. ${
         isPicking ? "Try again later." : "I saved it anyway, and I'll check it again the next time you use your list."}`;
     return { result: answer, message, duplicateQuestion: this.#myList.duplicateQuestionAfterCheck(id, partOf, from), lists };
-  }
-
-  /** For a movie that's already matched: it keeps its match until I pick another, whatever TMDB finds. */
-  async searchAgain(title: string): Promise<{ result: "matches"; matches: Found[]; isGuess: boolean } | { result: "none" | "unreachable" }> {
-    const answer = await this.#search(title, true);
-    return typeof answer === "object" ? { result: "matches", ...answer } : { result: answer };
   }
 
   async pick(id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf?: number): Promise<Outcome> {

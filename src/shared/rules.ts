@@ -85,7 +85,10 @@ export function nothingFromTmdb(type: Type): TmdbDetails {
   };
 }
 
-/** The year or genre to show: mine if I typed one, otherwise TMDB's. */
-export function shown(item: Item, field: "year" | "genre"): { text: string; from: "from TMDB" | "typed by me" } {
-  return item[field] ? { text: item[field], from: "typed by me" } : { text: item.tmdb[field], from: "from TMDB" };
+/** The year or genre to show: mine or Claude's if there is one, otherwise TMDB's (REQ-TITLE-14). */
+export function shown(
+  item: Item, field: "year" | "genre",
+): { text: string; from: "from TMDB" | "added by me" | "suggested by Claude" } {
+  if (!item[field]) return { text: item.tmdb[field], from: "from TMDB" };
+  return { text: item[field], from: field === "year" && item.isYearSuggested ? "suggested by Claude" : "added by me" };
 }
