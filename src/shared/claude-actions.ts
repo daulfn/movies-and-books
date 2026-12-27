@@ -69,7 +69,7 @@ export const CLAUDE_ACTIONS = {
   add_item: {
     title: "Add an item",
     description:
-      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB. If there's only one match with the same title, and with the same year if you pass one, it's picked already. Otherwise, \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a genre, link or notes yourself. A movie's year is the exception: if they didn't give one, but you know which movie they mean, you may add its year to find the right match. If it could be more than one movie, leave the year out, so they can pick. If they left something out, such as who recommended it, don't ask for it.",
+      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB. If it's clear from the title and year which one it is, it's picked already, with TMDB's title. Otherwise, \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a genre, link or notes yourself. A movie's year is the exception: if they didn't give one, but you know which movie they mean, you may add its year to find the right match. If it could be more than one movie, leave the year out, so they can pick. If they left something out, such as who recommended it, don't ask for it.",
     properties: {
       title: { type: "string" },
       type: { type: "string", enum: [...TYPES], description: "Left out: Movie. A TV show is a Movie too." },
@@ -150,7 +150,6 @@ export const CLAUDE_ACTIONS = {
     properties: {
       id, version,
       match: { type: "string", description: "The match, exactly as you got it, e.g. \"movie/949\", or \"none\"." },
-      replaceYear: { type: "boolean", description: "Only when \"how\" says so: whether TMDB's year replaces the user's." },
       confirmed, partOf,
     },
     required: ["id", "version", "match"],

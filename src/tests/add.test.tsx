@@ -79,13 +79,11 @@ test.each([
 });
 
 // Covers REQ-ADD-2, REQ-TITLE-15
-test("a year that differs from TMDB's is asked about before duplicates", async () => {
+test("a duplicate is asked about, but not a year that differs from TMDB's", async () => {
   await givenMatched(HEAT);
   await openTab();
   await add({ Title: "Heat", Year: "1996" });
   await pick("Heat (1995)");
-  await expectQuestion(/TMDB has 1995\. Do you want to replace your 1996\?/);
-  await answer("Yes");
   await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
   await answer("Yes");
   await expectTitles(TO_WATCH_READ, ["Heat", "Heat"]);

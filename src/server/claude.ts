@@ -205,14 +205,6 @@ export class ClaudeActions {
           saved: false,
           ask: [{ question: outcome.question, how: confirmAgain(outcome.about) }],
         });
-      case "year question":
-        return this.#withItem(id, {
-          saved: false,
-          ask: [{
-            question: outcome.question,
-            how: "Use pick_match again in the same way, and add replaceYear: true for yes, or false for no.",
-          }],
-        });
     }
   }
 
@@ -256,7 +248,7 @@ export class ClaudeActions {
       );
     }
     const { matches, duplicateQuestion = null } = "duplicateQuestion" in checked ? { matches: undefined, ...checked } : {};
-    const others = askAboutAdding({ duplicateQuestion, yearQuestion: null }, change);
+    const others = askAboutAdding({ duplicateQuestion }, change);
     if (matches) {
       ask.push(askWhich(change));
       return this.#withItem(id, { saved: true, change, tell, ask, ...seeMatches(checked), ifNotPicked: others });
@@ -282,7 +274,7 @@ export class ClaudeActions {
     if (outcome.result === "matches") {
       return this.#withItem(id, {
         saved: false,
-        ask: [{ question: WHICH_ONE, how: "Show all the matches with it. Then use pick_match with replaceYear: true. If the user picks none, do nothing." }],
+        ask: [{ question: WHICH_ONE, how: "Show all the matches with it. Then use pick_match. If the user picks none, do nothing." }],
         ...seeMatches(outcome),
       });
     }
@@ -392,10 +384,7 @@ export class ClaudeActions {
   async #pick(request: Request): Promise<Answer> {
     const id = number(request.id);
     const picked = matchNamed(request.match);
-    const answers = {
-      confirmed: confirmed(request),
-      replaceYear: typeof request.replaceYear === "boolean" ? request.replaceYear : undefined,
-    };
+    const answers = { confirmed: confirmed(request) };
     const found = this.#find(id);
     if (!found) return GONE;
     const { item: { title, type, tmdb } } = found;
@@ -467,14 +456,8 @@ const confirmAgain = (about: ConfirmableQuestion) =>
   `It isn't changed yet. For yes, do the same again with the latest version, and add confirmed: ["${about}"]. For no, do nothing.`;
 
 /** While adding, it's already saved, so only some answers change anything. */
-function askAboutAdding({ yearQuestion, duplicateQuestion }: Pick<Saved, "yearQuestion" | "duplicateQuestion">, change: number): Ask[] {
+function askAboutAdding({ duplicateQuestion }: Pick<Saved, "duplicateQuestion">, change: number): Ask[] {
   const ask: Ask[] = [];
-  if (yearQuestion) {
-    ask.push({
-      question: yearQuestion,
-      how: `For yes, use edit_item with field: year, value: "" (empty), partOf: ${change}. For no, do nothing.`,
-    });
-  }
   if (duplicateQuestion) {
     ask.push({
       question: duplicateQuestion,

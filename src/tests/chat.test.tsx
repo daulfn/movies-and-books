@@ -338,6 +338,20 @@ test("CHAT-26: Claude suggests the year", async () => {
   expectNoQuestion();
 });
 
+// Covers REQ-CHAT-1, REQ-TITLE-14
+test("CHAT-27: Claude adds movies from a file", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
+  // The year in my file is mine, not Claude's.
+  const added = await claude("add_item", { title: "Oppenheimer", year: "2023", isYearFromUser: true });
+  expect(added.ask).toBeUndefined();
+  expect(added.matches).toBeUndefined();
+  expect(added.tell).toBeUndefined();
+  expect(added.item).toMatchObject({ year: "2023", yearFrom: "from TMDB", genre: "Drama, History" });
+  expect(added.item!.label).toBeUndefined();
+  await openTab();
+  expect(card("Oppenheimer")).toContain("2023 · Drama, History (from TMDB)");
+});
+
 // Covers REQ-TITLE-14, REQ-EDIT-5
 test("picking the same match makes the year TMDB's, and undo and redo bring back who it's from", async () => {
   tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
@@ -361,9 +375,9 @@ test("picking the same match makes the year TMDB's, and undo and redo bring back
   await expectTitles(TO_WATCH_READ, []);
   await clickUndoBar("Undo");
   await suggested();
-  // A year I type is mine, and undoing that gives Claude's back.
+  // Undoing a year I type gives Claude's back.
   await edit("Oppenheimer", "Year", "1980");
-  await waitFor(() => expect(card("Oppenheimer")).toContain("1980 (added by me)"));
+  await waitFor(() => expect(card("Oppenheimer")).toContain("1980 · Drama (from TMDB)"));
   expect(card("Oppenheimer")).not.toContain("Right year?");
   await clickUndoBar("Undo");
   await suggested();
@@ -482,6 +496,28 @@ test("saying Claude's year is right: mine if TMDB doesn't have the movie, and th
   expect(agreed.item).toMatchObject({ year: "2027", yearFrom: "from TMDB" });
 });
 
+// Covers REQ-TITLE-14, REQ-WATCH-4
+test("if TMDB corrects the year that Claude suggested, only TMDB's is left, also after undo", async () => {
+  tmdb.entries = [OPPENHEIMER];
+  for (const agreed of [true, false]) {
+    const { item, change } = await claude("add_item", { title: "Oppenheimer", year: "2023" });
+    const { id } = item!;
+    if (agreed) {
+      const yes = await claude("edit_item", { ...item, field: "year", value: "2023", isYearFromUser: true });
+      expect(yes.item).toMatchObject({ yearFrom: "from TMDB" });
+      tmdb.entries = [{ ...OPPENHEIMER, year: 2024 }];
+      await app.checks.lookUp(id);
+      await claude("undo", { change: yes.change });
+    } else {
+      tmdb.entries = [{ ...OPPENHEIMER, year: 2024 }];
+      await app.checks.lookUp(id);
+    }
+    expect((await claude("see_item", { id })).item).toMatchObject({ year: "2024", yearFrom: "from TMDB" });
+    await claude("undo", { change });
+    tmdb.entries = [OPPENHEIMER];
+  }
+});
+
 // Covers REQ-TITLE-19
 test("TITLE-38: I delete the year", async () => {
   tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
@@ -520,17 +556,20 @@ test("changing a movie's year through Claude checks it in TMDB too", async () =>
   const right = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "1980" });
   expect(right).toMatchObject({ saved: true, tell: [SUGGESTED("1980")], item: { year: "1980", yearFrom: "suggested by Claude", genre: "Drama" } });
 
-  // Deleting it asks which one, and TMDB's year then replaces mine.
-  await claude("undo", { change: right.change });
-  await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "1980", isYearFromUser: true });
+  // Deleting the year that Claude suggested asks which one.
   const deleted = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "" });
   expect(deleted.saved).toBe(false);
   expect(questions(deleted.ask)).toEqual(["Which one do you mean?"]);
-  expect(deleted.ask![0]!.how).toContain("replaceYear: true");
   expect(deleted.matches).toHaveLength(3);
-  // Even if it's the same one, because I deleted my year.
-  const picked = await claudeChanges("pick_match", "Oppenheimer", { match: "tv/5834", replaceYear: true });
+  const picked = await claudeChanges("pick_match", "Oppenheimer", { match: "tv/5834" });
   expect(picked.item).toMatchObject({ year: "1980", yearFrom: "from TMDB" });
+
+  // One that I gave is TMDB's too, and that can't be deleted.
+  const mine = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "2023", isYearFromUser: true });
+  expect(mine).toMatchObject({ saved: true, item: { year: "2023", yearFrom: "from TMDB", genre: "Drama, History" } });
+  const kept = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "" });
+  expect(kept.ask).toBeUndefined();
+  expect(kept.item).toMatchObject({ year: "2023", yearFrom: "from TMDB", genre: "Drama, History" });
 });
 
 // Covers REQ-ADD-2, REQ-TITLE-14
@@ -654,24 +693,21 @@ test("renaming a movie to a duplicate match: not answering takes the new title b
 });
 
 // Covers REQ-TITLE-15
-test("Claude asks before TMDB's year replaces mine", async () => {
+test("TMDB's year replaces mine through Claude too, without asking, and my genre stays", async () => {
   tmdb.entries = [HEAT];
   const id = await givenChecked("Heat", { year: "1996", genre: "Cops" });
   const { version } = await read("Heat");
-  const asked = await claude("pick_match", { id, version, match: "movie/949" });
-  expect(asked.saved).toBe(false);
-  expect(questions(asked.ask)).toEqual(["TMDB has 1995. Do you want to replace your 1996?"]);
-  const kept = await claude("pick_match", { id, version, match: "movie/949", replaceYear: false });
-  expect(kept.item).toMatchObject({ year: "1996", yearFrom: "added by me", genre: "Cops", tmdbGenre: "Crime, Drama, Thriller" });
+  const replaced = await claude("pick_match", { id, version, match: "movie/949" });
+  expect(replaced).toMatchObject({
+    saved: true, item: { year: "1995", yearFrom: "from TMDB", genre: "Cops", tmdbGenre: "Crime, Drama, Thriller" },
+  });
+  expect(replaced.ask).toBeUndefined();
 
-  // While adding, the item is saved first, and a yes is part of adding it.
+  // While adding, only the duplicate is asked about.
   const added = await claude("add_item", { title: "Heat", year: "1996", isYearFromUser: true, recommender: "Anna" });
   const picked = await claude("pick_match", { ...added.item, match: "movie/949", partOf: added.change });
-  expect(questions(picked.ask)).toEqual([
-    "TMDB has 1995. Do you want to replace your 1996?", "“Heat” is already on To watch / read. Do you still want to add it?",
-  ]);
-  const replaced = await claude("edit_item", { ...picked.item, field: "year", value: "", partOf: added.change });
-  expect(replaced.item).toMatchObject({ year: "1995", yearFrom: "from TMDB" });
+  expect(questions(picked.ask)).toEqual(["“Heat” is already on To watch / read. Do you still want to add it?"]);
+  expect(picked.item).toMatchObject({ year: "1995", yearFrom: "from TMDB" });
 });
 
 // Covers REQ-TITLE-5, REQ-TITLE-6, REQ-ADD-2
@@ -710,7 +746,7 @@ test("a year in the future through Claude: TMDB's is saved without a question, a
   const same = await claude("add_item", { title: "Avatar 5", year: "2031", isYearFromUser: true });
   expect(same.ask).toBeUndefined();
   expect(same.tell).toBeUndefined();
-  expect(same.item).toMatchObject({ year: "2031", yearFrom: "added by me" });
+  expect(same.item).toMatchObject({ year: "2031", yearFrom: "from TMDB" });
   expect(same.item!.label).toBeUndefined();
 
   // TMDB doesn't know the year, so I still have to be sure of mine.

@@ -3,7 +3,7 @@ import type {
 } from "../shared/types.ts";
 import type { Checking, From, GivenYear, MyList, PickAnswers } from "./my-list.ts";
 import type { Posters } from "./posters.ts";
-import { findMatches, isSameTitle } from "./second-try.ts";
+import { clearlyTheOne, findMatches, isSameTitle } from "./second-try.ts";
 import { type Details, Stopped, type Tmdb, Unreachable } from "./tmdb.ts";
 
 const KEY_WARNING = "The TMDB key is missing or doesn't work. Save it again with: npm run save-tmdb-key";
@@ -64,13 +64,16 @@ export class Checks {
     // It keeps its match until I pick another, whatever TMDB finds.
     const isMatched = before?.type === "Movie" && before.tmdb.match !== null && before.tmdb.label === null;
     const answer = isMatched ? await this.#search(before.title, fresh) : await this.#check(id, fresh);
+    if (typeof answer === "object") {
+      const pickBy = this.#myList.toPickBy(id, partOf, from, typedYear);
+      const one = pickBy && await this.#sureMatch(answer.matches, pickBy);
+      // Looking up other titles takes a moment, and the title can change meanwhile.
+      const sure = one && this.#myList.toPickBy(id, partOf, from, typedYear)?.title === pickBy.title ? one : null;
+      const duplicateQuestion = this.#myList.duplicateQuestionAfterCheck(id, partOf, from, { onlyWhenAdding: true });
+      return { result: "matches", ...answer, sure, duplicateQuestion, lists: this.#myList.lists() };
+    }
     const lists = this.#myList.lists();
     if (answer === "too late") return { result: "too late", lists };
-    if (typeof answer === "object") {
-      const duplicateQuestion = this.#myList.duplicateQuestionAfterCheck(id, partOf, from, { onlyWhenAdding: true });
-      const sure = this.#myList.sureMatch(id, answer.matches, partOf, from, typedYear);
-      return { result: "matches", ...answer, sure, duplicateQuestion, lists };
-    }
     const title = before?.title ?? "";
     // A movie marked "pick a match" isn't checked again by itself (REQ-TITLE-7).
     const isPicking = isMatched || before?.tmdb.label === "pick a match";
@@ -119,6 +122,7 @@ export class Checks {
     this.#newYears.add(waiting);
     const answer = await (typed ? this.#searchInYear(title, typed) : this.#search(title, false))
       .finally(() => this.#newYears.delete(waiting));
+    const sure = typeof answer === "object" ? await this.#sureMatch(answer.matches, { title, year: typed }) : null;
     if (!isSameMovie()) return changedElsewhere();
     if (answer === "unreachable") {
       // I still have to pick one, whatever its year is.
@@ -128,9 +132,8 @@ export class Checks {
       return outcome;
     }
     const { matches, isGuess } = answer === "none" ? { matches: [], isGuess: false } : answer;
-    const [only] = matches;
-    if (only && matches.length === 1 && isSameTitle(only.title, title)) return pick(only, true);
-    if (only) return { result: "matches", matches, isGuess, lists: this.#myList.lists() };
+    if (sure) return pick(sure, true);
+    if (matches.length > 0) return { result: "matches", matches, isGuess, lists: this.#myList.lists() };
     if (!isMatched || !typed) return save();
     if (!confirmed.includes("year not in TMDB")) {
       const question = `TMDB has no “${title}” from ${typed}. Are you sure?`;
@@ -220,13 +223,38 @@ export class Checks {
   /** Only the ones with the same title, from exactly that year. */
   #searchInYear(title: string, year: string) {
     return this.#find(async () => {
-      const isIt = (one: Found) => one.year === year && isSameTitle(one.title, title);
+      const those = (found: Found[]) => this.#withSameTitle(found.filter((one) => one.year === year), title);
       // TMDB knows no other years.
-      const found = /^[1-9]\d{3}$/.test(year) ? await this.#tmdb.searchInYear(title, year) : [];
-      const matches = found.filter(isIt);
+      const matches = /^[1-9]\d{3}$/.test(year) ? await those(await this.#tmdb.searchInYear(title, year)) : [];
       // Before the app says there's none, it looks at what I'd see when picking a match too.
-      return { matches: matches.length > 0 ? matches : (await this.#tmdb.search(title)).filter(isIt), isGuess: false };
+      return { matches: matches.length > 0 ? matches : await those(await this.#tmdb.search(title)), isGuess: false };
     });
+  }
+
+  /** The match that's surely the one I mean, or null if I have to pick (REQ-TITLE-3). */
+  async #sureMatch(matches: Found[], { title, year }: { title: string; year: string }): Promise<Found | null> {
+    const [only] = matches;
+    const isOnly = matches.length === 1 && (!year || !only!.year);
+    const possible = isOnly ? matches : matches.filter((match) => year !== "" && match.year === year);
+    return clearlyTheOne(await this.#withSameTitle(possible, title));
+  }
+
+  /** The ones with this title, or that TMDB says are also called that. */
+  async #withSameTitle(matches: Found[], title: string): Promise<Found[]> {
+    const same = matches.filter((match) => isSameTitle(match.title, title));
+    // Whatever the others are also called, it would be this one.
+    const one = clearlyTheOne(matches);
+    if (one && same.includes(one)) return [one];
+    for (const match of matches.filter((match) => !same.includes(match))) {
+      try {
+        if ((await this.#tmdb.otherTitles(match)).some((other) => isSameTitle(other, title))) same.push(match);
+      } catch (error) {
+        // Then the app doesn't know, and I can still pick it myself.
+        this.#whyNot(error);
+        break;
+      }
+    }
+    return matches.filter((match) => same.includes(match));
   }
 
   async #find(search: () => Promise<{ matches: Found[]; isGuess: boolean }>): Promise<Exclude<Answer, "too late">> {

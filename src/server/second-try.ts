@@ -11,6 +11,16 @@ export function isSameTitle(a: string, b: string): boolean {
   });
 }
 
+/** How many times as popular as each of the others one has to be, for the app to pick it. */
+const CLEARLY_MORE_POPULAR = 10;
+
+/** The only one, or the one that's far more popular than all the others. Otherwise null, and I pick. */
+export function clearlyTheOne(matches: Found[]): Found | null {
+  const [first, second] = matches.toSorted((a, b) => b.popularity - a.popularity);
+  if (!first || !second) return first ?? null;
+  return first.popularity > 0 && first.popularity >= second.popularity * CLEARLY_MORE_POPULAR ? first : null;
+}
+
 type Search = (title: string) => Promise<Found[]>;
 
 /** `isGuess`: TMDB found nothing for what I typed, but these are spelled almost the same. */

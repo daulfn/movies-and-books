@@ -5,10 +5,9 @@ import {
   MY_COUNTRIES, nothingFromTmdb, withMoved,
 } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Found, Item, Label, ListName, Lists, MatchId, NewItem, Outcome, Place,
+  ConfirmableQuestion, DoneExtras, EditableField, Item, Label, ListName, Lists, MatchId, NewItem, Outcome, Place,
   TmdbDetails, UndoOutcome, Versions, WouldRecommend,
 } from "../shared/types.ts";
-import { isSameTitle } from "./second-try.ts";
 import type { Details } from "./tmdb.ts";
 
 const COLUMNS: Record<EditableField | "tmdb", string> = {
@@ -93,8 +92,6 @@ export interface Checking {
 /** What I answered when picking a match. */
 export interface PickAnswers {
   confirmed: ConfirmableQuestion[];
-  /** Left out: not asked yet. */
-  replaceYear?: boolean;
   /** The app picked it for me, as the only one it can be. */
   isSure?: boolean;
   /** I changed the year, and that's why a match is picked. */
@@ -208,9 +205,8 @@ export class MyList {
       }
       // I can make Claude's year mine, but the other way round it's still mine.
       const isAgreed = field === "year" && value === row.year && row.isYearSuggested && !isYearSuggested;
+      if (field === "year" && !unmatched) value = keepsGivenYear({ year: text, isYearSuggested, tmdb: row.tmdb }) ? value : "";
       if (value === row[field] && !isAgreed) return this.#saved(id, null, messages);
-      // Then it's simply TMDB's year, if that's the same.
-      if (isAgreed && row.tmdb.label === null && row.tmdb.year === row.year.trim()) value = "";
       if (isOutOfDate(from, row, field)) return this.#changedElsewhere(id);
 
       if (field === "year" && !isAgreed && isFutureYear(text, this.#now()) && !confirmed.includes("future year")) {
@@ -223,6 +219,7 @@ export class MyList {
       if (checkTitle) after.tmdb = { ...row.tmdb, label: "not checked yet" };
       else if (field === "type") after.tmdb = nothingFromTmdb(after.type);
       if (unmatched) after.tmdb = { ...nothingFromTmdb("Movie"), label: unmatched };
+      else if (field === "year" && row.tmdb.label === "pick a match") after.tmdb = withoutOtherYear(after);
       if (after.tmdb !== row.tmdb) touched.push("tmdb");
 
       // For a movie, the question comes once its title is checked. If the tab is closing, it can't.
@@ -286,7 +283,7 @@ export class MyList {
       if (row?.type !== "Movie" || row.title !== title || (row.versions.tmdb ?? 0) !== version) return false;
       const nothing = nothingFromTmdb("Movie");
       if (answer === "matches" && row.tmdb.label !== "pick a match") {
-        this.#saveTmdb(row, { ...row.tmdb, label: "pick a match" });
+        this.#saveTmdb(row, { ...withoutOtherYear(row), label: "pick a match" });
       } else if (answer === "none") {
         this.#saveTmdb(row, { ...nothing, label: "can't find in TMDB" });
       } else if (answer === "unreachable" && !isAutomatic && row.tmdb.label === "not checked yet") {
@@ -312,21 +309,14 @@ export class MyList {
   }
 
   /**
-   * The match that's surely the right one: the only one with the same title as
-   * what I typed and the year that was given or, if TMDB has no other matches,
-   * the only one with the same title (REQ-TITLE-3). Only when I add a movie or
-   * change its title.
+   * The title and year to pick a match by without asking me. Null if the app
+   * mustn't pick one: it only does when I add a movie or change its title.
    */
-  sureMatch(id: number, matches: Found[], partOf: number | undefined, from: From, typedYear?: string): Found | null {
+  toPickBy(id: number, partOf: number | undefined, from: From, typedYear?: string): { title: string; year: string } | null {
     const row = this.#row(id);
     const whole = this.#whatItsPartOf(partOf, id, from);
     if (!row || !whole || (whole.kind !== "add" && whole.before?.title === row.title)) return null;
-    const year = (typedYear ?? row.year).trim();
-    const withTitle = matches.filter(({ title }) => isSameTitle(title, row.title));
-    const withYear = withTitle.filter((match) => year !== "" && match.year === year);
-    if (withYear.length === 1) return withYear[0]!;
-    const [only] = withTitle;
-    return only && matches.length === 1 && (!year || !only.year) ? only : null;
+    return { title: row.title, year: (typedYear ?? row.year).trim() };
   }
 
   /**
@@ -336,7 +326,7 @@ export class MyList {
    */
   pick(
     id: number, picked: { match: MatchId; details: Details } | null,
-    { confirmed, replaceYear, isSure, year: given }: PickAnswers,
+    { confirmed, isSure, year: given }: PickAnswers,
     from: From = {}, partOf?: number,
   ): Outcome {
     return this.#whole(() => {
@@ -353,15 +343,9 @@ export class MyList {
       } else {
         after.tmdb = { ...nothingFromTmdb("Movie"), label: "can't find in TMDB" };
       }
-      const { year } = after.tmdb;
-      // Once I've picked a match myself, a year that Claude suggested isn't needed any more (REQ-TITLE-14).
-      if (after.isYearSuggested && year && !isSure) Object.assign(after, { year: "", isYearSuggested: false });
-      const mine = after.year.trim();
-      const yearQuestion = mine && year && mine !== year ? `TMDB has ${year}. Do you want to replace your ${mine}?` : null;
-      if (yearQuestion && !isAdding && replaceYear === undefined) {
-        return { result: "year question", question: yearQuestion, lists: this.lists() };
-      }
-      if (year && replaceYear) after.year = "";
+      // I saw its year when I picked it, so that's the year now, also instead of one that Claude suggested.
+      if (!isSure && after.tmdb.year) after.isYearSuggested = false;
+      if (!keepsGivenYear(after)) Object.assign(after, { year: "", isYearSuggested: false });
       const { match: old, label } = row.tmdb;
       const isSameMatch = label === null && old?.id === picked?.match.id && old?.kind === picked?.match.kind;
       const duplicates = isSameMatch ? [] : this.#duplicates(after, id);
@@ -376,7 +360,6 @@ export class MyList {
       return {
         ...this.#saved(id, change),
         duplicateQuestion: isAdding && duplicates.length > 0 ? duplicateQuestion(duplicates, "add it") : null,
-        yearQuestion: isAdding ? yearQuestion : null,
       };
     });
   }
@@ -391,7 +374,12 @@ export class MyList {
       const now = row?.tmdb.match;
       if (!row || now?.id !== match.id || now.kind !== match.kind) return false;
       if (country === undefined) {
-        this.#saveTmdb(row, this.#withDetails(row.tmdb, details));
+        const tmdb = this.#withDetails(row.tmdb, details);
+        this.#saveTmdb(row, tmdb);
+        if (row.year && !keepsGivenYear({ ...row, tmdb })) {
+          this.#setAll(id, ["year"], { ...row, year: "", isYearSuggested: false });
+          this.#countVersions(id, ["year"], false);
+        }
       } else {
         const others = row.tmdb.whereToWatch.filter((one) => one.country !== country);
         const asked = { country, services: details.services[country] ?? [], checked: this.#now().toISOString() };
@@ -640,8 +628,11 @@ export class MyList {
     });
   }
 
-  #undo({ tab, itemId, kind, touched, before: target }: Change): number {
+  #undo({ tab, itemId, kind, touched, before }: Change): number {
     const now = this.#snapshot(itemId);
+    // It may be from before the app kept only one year, or TMDB may say another year now.
+    const tmdb = now && !touched.includes("tmdb") ? now.tmdb : before?.tmdb;
+    const target = before && tmdb && !keepsGivenYear({ ...before, tmdb }) ? { ...before, year: "", isYearSuggested: false } : before;
     if (!target) {
       this.#database.prepare("DELETE FROM items WHERE id = ?").run(itemId);
     } else if (!now) {
@@ -817,7 +808,7 @@ export class MyList {
   #saved(itemId: number, change: number | null = null, messages: string[] = []) {
     return {
       result: "saved" as const, itemId, change, messages, duplicateQuestion: null, checkTitle: false,
-      yearQuestion: null, lists: this.lists(),
+      lists: this.lists(),
     };
   }
 
@@ -857,6 +848,22 @@ const DOING: Record<Kind, (title: string) => string> = {
   "mark done": (title) => `marking ${title} done`,
   "move back": (title) => `moving ${title} back to To watch / read`,
 };
+
+/**
+ * Whether the year that was given stays. A movie has one year: TMDB's if it's
+ * matched, and otherwise the one that was given. Claude's stays next to the same
+ * one from TMDB until I say it's right.
+ */
+function keepsGivenYear({ year, isYearSuggested, tmdb }: Pick<Row, "year" | "isYearSuggested" | "tmdb">): boolean {
+  const isMatched = tmdb.match !== null && tmdb.label === null && tmdb.year !== "";
+  return !isMatched || (isYearSuggested && year.trim() === tmdb.year);
+}
+
+/** After a new title, the old details stay until I pick a match (REQ-TITLE-13), but not next to another year. */
+function withoutOtherYear({ year, tmdb }: Row): TmdbDetails {
+  const isOther = year.trim() !== "" && tmdb.year !== "" && year.trim() !== tmdb.year;
+  return isOther ? { ...nothingFromTmdb("Movie"), label: tmdb.label } : tmdb;
+}
 
 function titleOf({ before, after }: Change): string {
   return (after ?? before)!.title;
