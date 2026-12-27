@@ -1,7 +1,7 @@
 import { within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
-  add, card, claudeChanges, click, clickInMessage, DONE, edit, editInOtherTab, expectMessage, expectNoMessages,
+  add, card, claudeChanges, click, clickInMessage, clickUndoBar, DONE, edit, editInOtherTab, expectMessage, expectNoMessages,
   expectTitles, expectUnsavedBox, given, openTab, pressCmdZ, row, settled, switchTo, titles, TO_WATCH_READ, typeInField,
   undoBar, user,
 } from "./harness.tsx";
@@ -123,6 +123,26 @@ test("EDIT-23: Moving an item that changed elsewhere", async () => {
   await expectMessage("Heat was changed elsewhere. Here's the latest.");
   await expectTitles(DONE, ["Heat"]);
   expect(titles(TO_WATCH_READ)).toEqual(["Dune"]);
+});
+
+// Covers REQ-EDIT-7
+test.each([
+  ["marking Heat done", TO_WATCH_READ, "Mark as watched"],
+  ["moving Heat", TO_WATCH_READ, "Move to top"],
+  ["moving Heat back to To watch / read", DONE, "Move back to To watch / read"],
+] as const)("undoing %s is refused after Claude changed it", async (what, list, button) => {
+  givenItems("A");
+  given({ title: "Heat", recommender: "Anna" }, list);
+  const tab = await openTab();
+  await click("Heat", button, list);
+  await settled();
+  const now = () => [titles(TO_WATCH_READ), titles(DONE)];
+  const before = now();
+  await claudeChanges("edit_item", "Heat", { field: "notes", value: "Anna's pick" });
+  await tab.catchUp();
+  await clickUndoBar("Undo");
+  await expectMessage(`Can't undo ${what}: Claude changed it since.`);
+  expect(now()).toEqual(before);
 });
 
 // Covers REQ-EDIT-7

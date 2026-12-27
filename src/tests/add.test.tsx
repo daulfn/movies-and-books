@@ -4,7 +4,7 @@ import {
   add, answer, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
   given, givenChecked, givenMatched, openTab, pick, row, settled, tmdb, TO_WATCH_READ, undoBar,
 } from "./harness.tsx";
-import { HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
+import { BUDAPEST, HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
 
 // Covers REQ-ORDER-3, REQ-DONE-1
 test("ADD-1: New items go to the bottom", async () => {
@@ -76,6 +76,18 @@ test.each([
   expectNoQuestion();
   await expectTitles(TO_WATCH_READ, [...left]);
   expect(undoBar("Undo").disabled).toBe(reply === "No");
+});
+
+// Covers REQ-ADD-2
+test("a duplicate is found by TMDB's title, not by what I typed", async () => {
+  await givenMatched(BUDAPEST);
+  await openTab();
+  await add({ Title: "Grand Budapest Hotel" });
+  await pick("The Grand Budapest Hotel (2014)");
+  await expectQuestion("“The Grand Budapest Hotel” is already on To watch / read. Do you still want to add it?");
+  await answer("No");
+  await settled();
+  await expectTitles(TO_WATCH_READ, ["The Grand Budapest Hotel"]);
 });
 
 // Covers REQ-ADD-2, REQ-TITLE-15

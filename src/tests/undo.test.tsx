@@ -353,6 +353,20 @@ test("EDIT-34: Cmd+Z in a field I haven't typed in", async () => {
   expect(card("Heat")).toContain("Crime");
 });
 
+// Covers REQ-EDIT-5
+test("Cmd+Z while I'm typing is left to the browser, and doesn't undo an earlier change", async () => {
+  given({ title: "Heat", genre: "Crime" });
+  await openTab();
+  await edit("Heat", "Genre", "Drama");
+  await settled();
+  const field = await typeInField("Heat", "Notes", "abc");
+  // False would mean that the app took the key for itself.
+  expect(fireEvent.keyDown(field, { key: "z", code: "KeyZ", metaKey: true })).toBe(true);
+  await settled();
+  expect(card("Heat")).toContain("Drama");
+  expect(field.value).toBe("abc");
+});
+
 // Covers REQ-EDIT-7, which has no example of its own for two tabs
 test("undo after a change in another tab changes nothing, says why, and offers an earlier change", async () => {
   given({ title: "Dune", notes: "Short" });

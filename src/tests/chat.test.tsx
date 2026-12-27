@@ -260,6 +260,26 @@ test("CHAT-22: Claude won't undo a move after I changed the item", async () => {
   await settled();
   expect((await claude("undo", { change })).tell).toEqual(["Can't undo moving Heat: it was changed in the browser since."]);
   expect(await claudeSees(TO_WATCH_READ)).toEqual(["Heat", "A"]);
+  expect(card("Heat")).toContain("Loud");
+});
+
+// Covers REQ-CHAT-12
+test("Claude can undo its edit if I changed another field since, but not if I changed the same one", async () => {
+  given({ title: "Heat", notes: "Old" });
+  const tab = await openTab();
+  const first = await claudeChanges("edit_item", "Heat", { field: "notes", value: "Claude's" });
+  await tab.catchUp();
+  await edit("Heat", "Genre", "Crime");
+  await settled();
+  expect((await claude("undo", { change: first.change })).item).toMatchObject({ notes: "Old", genre: "Crime" });
+
+  const second = await claudeChanges("edit_item", "Heat", { field: "notes", value: "Claude's" });
+  await tab.catchUp();
+  await edit("Heat", "Notes", "Mine");
+  await settled();
+  const refused = await claude("undo", { change: second.change });
+  expect(refused).toMatchObject({ saved: false, tell: ["Can't undo the edit to Heat: it was changed in the browser since."] });
+  expect((await claude("see_item", { id: first.item!.id })).item).toMatchObject({ notes: "Mine" });
 });
 
 // Covers REQ-CHAT-8
