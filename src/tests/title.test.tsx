@@ -1,12 +1,14 @@
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { isSameTitle } from "../server/second-try.ts";
+import { Unreachable } from "../server/tmdb.ts";
 import {
   add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
   expectNoQuestion, expectQuestion, expectTitles, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, row, settled,
   tmdb, titles, TO_WATCH_READ, undoBar, user,
 } from "./harness.tsx";
 import {
-  BUDAPEST, CASINO, DARK, DUNE, type Entry, HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
+  BUDAPEST, CASINO, CASINO_ROYALE, DARK, DUNE, type Entry, HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
 } from "./pretend-tmdb.ts";
 
 const NOT_IN_TMDB = (title: string) =>
@@ -171,7 +173,7 @@ test("TITLE-12: A TV show is found too", async () => {
 
 // Covers REQ-TITLE-3
 test("TITLE-13: None of the matches is right", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   await openTab();
   await addMovie("Heat");
   await pick("None of these");
@@ -265,7 +267,7 @@ test("TITLE-20: “Pick a match” isn’t checked automatically", async () => {
 
 // Covers REQ-TITLE-4
 test("TITLE-21: All of TMDB’s genres are saved", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   await openTab();
   await addMovie("Heat");
   await pick("Heat (1995)");
@@ -275,7 +277,7 @@ test("TITLE-21: All of TMDB’s genres are saved", async () => {
 // Covers REQ-TITLE-13
 test("TITLE-22: Renamed, matches not picked yet", async () => {
   await givenMatched(HEAT);
-  tmdb.entries.push(CASINO);
+  tmdb.entries.push(CASINO, CASINO_ROYALE);
   await openTab();
   await edit("Heat", "Title", "Casino");
   await expectMatches("Casino (1995)");
@@ -311,6 +313,101 @@ test.each<[string, string, Entry]>([
   expect(tmdb.asked.length).toBeLessThanOrEqual(10);
   await pick(name);
   await expectTitles(TO_WATCH_READ, [entry.title]);
+});
+
+const AVATAR_5: Entry = { id: 393209, title: "Avatar 5", year: 2031, genres: ["Science Fiction"] };
+
+// Covers REQ-TITLE-3, REQ-TITLE-4
+test("TITLE-35: Only one match, with the same title", async () => {
+  tmdb.entries = [AVATAR_5];
+  await openTab();
+  await addMovie("avatar 5");
+  await expectCard("Avatar 5", "2031 · Science Fiction (from TMDB)");
+  await settled();
+  expectNoQuestion();
+  expect(card("Avatar 5")).not.toContain("pick a match");
+  // Adding it and picking the match are one change.
+  await clickUndoBar("Undo");
+  await expectTitles(TO_WATCH_READ, []);
+});
+
+// Covers REQ-TITLE-3
+test("TITLE-36: Only one match, with a different title", async () => {
+  // The pretend TMDB finds it by its other title. TITLE-26 has a typo the app finds by itself.
+  tmdb.entries = [{ id: 872585, title: "Oppenheimer", originalTitle: "Opennheimer", year: 2023 }];
+  await openTab();
+  await addMovie("Opennheimer");
+  await expectMatches("Oppenheimer (2023)");
+  expect(card("Opennheimer")).toContain("pick a match");
+});
+
+// Covers REQ-TITLE-3
+describe("the only match, with the same title", () => {
+  test.each([
+    ["HEAT", "Heat", true], ["amelie", "Amélie", true], ["spider man", "Spider-Man", true], ["spiderman", "Spider-Man", true],
+    ["Grand Budapest Hotel", "The Grand Budapest Hotel", false], ["Heat 2", "Heat", false], ["???", "!!!", false],
+  ])("is “%s” the same title as “%s”: %s", (typed, title, isSame) => {
+    expect(isSameTitle(title, typed)).toBe(isSame);
+  });
+
+  test("I pick as usual if I typed another year, and don't if it's the same one", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    await addMovie("Heat", { Year: "1986" });
+    await pick("None of these");
+    await expectCard("Heat", "1986", "can't find in TMDB");
+    await clickUndoBar("Undo");
+    await expectTitles(TO_WATCH_READ, []);
+    await addMovie("Heat", { Year: "1995" });
+    await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+    await settled();
+    expectNoQuestion();
+  });
+
+  test("a duplicate is still asked about, and No means it isn't added", async () => {
+    await givenMatched(HEAT);
+    await openTab();
+    await addMovie("Heat");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
+    await answer("No");
+    await settled();
+    await expectTitles(TO_WATCH_READ, ["Heat"]);
+  });
+
+  // Covers REQ-TITLE-6
+  test("if TMDB goes away before it's saved, I can pick it later", async () => {
+    tmdb.entries = [HEAT];
+    await openTab();
+    vi.spyOn(app.tmdb, "details").mockRejectedValueOnce(new Unreachable("connection"));
+    await addMovie("Heat");
+    await expectMessage("Couldn't save the match: TMDB can't be reached. Try again later.");
+    await click("Heat", "pick a match");
+    await pick("Heat (1995)");
+    await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+  });
+
+  test("changing a title picks it too, and Undo brings back the old movie", async () => {
+    await givenMatched(HEAT);
+    tmdb.entries.push(CASINO);
+    await openTab();
+    await edit("Heat", "Title", "casino");
+    await expectCard("Casino", "1995 · Drama, Crime (from TMDB)");
+    await settled();
+    expectNoQuestion();
+    await clickUndoBar("Undo");
+    await expectCard("Heat", "Crime, Drama, Thriller (from TMDB)");
+  });
+
+  test("No to a duplicate after changing a title puts the old title back", async () => {
+    await givenMatched(HEAT);
+    await givenMatched(CASINO);
+    await openTab();
+    await edit("Casino", "Title", "Heat");
+    await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to change it\?/);
+    await answer("No");
+    await expectTitles(TO_WATCH_READ, ["Heat", "Casino"]);
+    await expectCard("Casino", "Drama, Crime (from TMDB)");
+  });
 });
 
 // Covers REQ-TITLE-1
@@ -363,7 +460,7 @@ test("at most 20 matches show when the app guesses, too", async () => {
 
 // Covers REQ-TITLE-1
 test("adult titles are found like any other", async () => {
-  tmdb.entries = [{ ...HEAT, id: 77, title: "Late Night Heat", year: 1999, adult: true }];
+  tmdb.entries = [{ ...HEAT, id: 77, title: "Late Night Heat", year: 1999, adult: true }, { id: 78, title: "Late Night Heat Wave", year: 2001 }];
   await openTab();
   await addMovie("Late Night Heat");
   await pick("Late Night Heat (1999)");
@@ -388,7 +485,7 @@ test("a match without a year or a poster can be picked too", async () => {
 
 // Covers REQ-TITLE-6
 test("TITLE-24: TMDB is busy", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   tmdb.timesBusy = 3;
   tmdb.isHeld = true;
   await openTab();
@@ -437,7 +534,7 @@ test("TITLE-28: A title the app can't guess", async () => {
 describe("the box with matches", () => {
   // Covers REQ-ADD-2, REQ-TITLE-3
   test("closing the tab without picking keeps the movie, marked “pick a match”", async () => {
-    tmdb.entries = [HEAT];
+    tmdb.entries = [HEAT, HEAT_1986];
     await openTab();
     await addMovie("Heat");
     await expectMatches("Heat (1995)");
@@ -449,7 +546,7 @@ describe("the box with matches", () => {
 
   // Covers REQ-TITLE-3
   test("clicking outside it closes it", async () => {
-    tmdb.entries = [HEAT];
+    tmdb.entries = [HEAT, HEAT_1986];
     await openTab();
     await add({ Title: "Heat" });
     const dialog = await expectQuestion(/Which one do you mean\?/);
@@ -459,7 +556,7 @@ describe("the box with matches", () => {
 
   // Covers REQ-TITLE-3
   test("Esc closes it too, and other keys don't", async () => {
-    tmdb.entries = [HEAT];
+    tmdb.entries = [HEAT, HEAT_1986];
     await openTab();
     await add({ Title: "Heat" });
     await expectQuestion(/Which one do you mean\?/);
@@ -472,6 +569,7 @@ describe("the box with matches", () => {
   // Covers REQ-ADD-2, REQ-TITLE-3
   test("closing it with Esc while adding, then Yes to the duplicate, keeps the movie to pick a match later", async () => {
     await givenMatched(HEAT);
+    tmdb.entries.push(HEAT_1986);
     await openTab();
     await add({ Title: "Heat" });
     await expectMatches("Heat (1995)");
@@ -488,6 +586,7 @@ describe("the box with matches", () => {
   // Covers REQ-ADD-2, REQ-TITLE-3
   test("closing it while adding asks about a duplicate on Done too", async () => {
     await givenMatched(HEAT, {}, DONE);
+    tmdb.entries.push(HEAT_1986);
     await openTab();
     await add({ Title: "heat", "Recommended by": "Anna" });
     await expectMatches("Heat (1995)");
@@ -501,6 +600,7 @@ describe("the box with matches", () => {
   // Covers REQ-ADD-3, REQ-TITLE-3, REQ-TITLE-7
   test("closing it after changing a title or type, or from the label, asks nothing", async () => {
     await givenMatched(HEAT);
+    tmdb.entries.push(HEAT_1986);
     await givenMatched(CASINO);
     await givenChecked("Heat");
     given({ title: "Heat", type: "Book", recommender: "Anna" });
@@ -612,6 +712,7 @@ describe("changing a title or type", () => {
   // Covers REQ-ADD-3
   test("No to the duplicate question puts the old title back", async () => {
     await givenMatched(HEAT);
+    tmdb.entries.push(HEAT_1986);
     await givenMatched(CASINO);
     await openTab();
     await edit("Casino", "Title", "Heat");
@@ -627,6 +728,7 @@ describe("changing a title or type", () => {
   // Covers REQ-ADD-3
   test("Yes to the duplicate question keeps the new title and its match", async () => {
     await givenMatched(HEAT);
+    tmdb.entries.push(HEAT_1986);
     await givenMatched(CASINO);
     await openTab();
     await edit("Casino", "Title", "Heat");
@@ -655,7 +757,7 @@ describe("changing a title or type", () => {
 
   // Covers REQ-TITLE-12
   test("only the newest title counts, even if an older check answers later", async () => {
-    tmdb.entries = [HEAT, CASINO];
+    tmdb.entries = [HEAT, CASINO, CASINO_ROYALE];
     await givenChecked("Zorblax");
     tmdb.timesBusy = 1;
     tmdb.isHeld = true;
@@ -737,7 +839,7 @@ describe("when TMDB is busy and says how long to wait", () => {
 
   // Covers REQ-TITLE-6
   test("if it can be reached again after that, the movie is checked", async () => {
-    tmdb.entries = [HEAT];
+    tmdb.entries = [HEAT, HEAT_1986];
     tmdb.timesBusy = 1;
     tmdb.retryAfter = 20;
     await openTab();
@@ -836,7 +938,7 @@ test("thousands of movies waiting to be checked are read one at a time", async (
 
 // Covers REQ-TITLE-1
 test("what I'm adding goes ahead of what the app checks by itself", async () => {
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   for (const title of ["Aaa", "Bbb", "Ccc"]) given({ title });
   tmdb.timesBusy = 1;
   tmdb.isHeld = true;

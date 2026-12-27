@@ -48,15 +48,19 @@ export class Checks {
     this.#check(id, false).catch(() => undefined);
   }
 
-  /** `fresh`: ask TMDB even if it was just asked. `partOf`: the change that needs this check. */
-  async check(id: number, fresh: boolean, from: From, partOf?: number): Promise<CheckOutcome> {
+  /**
+   * `fresh`: ask TMDB even if it was just asked. `partOf`: the change that needs this check.
+   * `typedYear`: a year I typed that isn't saved yet.
+   */
+  async check(id: number, fresh: boolean, from: From, partOf?: number, typedYear?: string): Promise<CheckOutcome> {
     const before = this.#myList.item(id);
     const answer = await this.#check(id, fresh);
     const lists = this.#myList.lists();
     if (answer === "too late") return { result: "too late", lists };
     if (typeof answer === "object") {
       const duplicateQuestion = this.#myList.duplicateQuestionAfterCheck(id, partOf, from, { onlyWhenAdding: true });
-      return { result: "matches", ...answer, duplicateQuestion, lists };
+      const sure = this.#myList.sureMatch(id, answer.matches, partOf, from, typedYear);
+      return { result: "matches", ...answer, sure, duplicateQuestion, lists };
     }
     const title = before?.title ?? "";
     // A movie marked "pick a match" isn't checked again by itself (REQ-TITLE-7).

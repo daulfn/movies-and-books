@@ -236,7 +236,13 @@ export class ClaudeActions {
       ask.push(...askAboutAdding(outcome, change));
       return this.#withItem(id, { saved: true, change, tell, ask });
     }
-    const checked = await this.#checks.check(id, false, from, whole?.id);
+    const checked = await this.#checks.check(id, false, from, whole?.id, item.year);
+    const picked = await this.#pickSure(checked, id, from, whole?.id);
+    if (picked?.result === "saved") {
+      // TMDB has the year I was asked about, so there's nothing to be sure of.
+      const isYearKnown = this.#myList.item(id)?.tmdb.year === item.year?.trim();
+      return this.#finish({ ...picked, messages: tell }, id, change, [...(isYearKnown ? [] : ask), ...askAboutAdding(picked, change)]);
+    }
     const { matches, duplicateQuestion = null } = "duplicateQuestion" in checked ? { matches: undefined, ...checked } : {};
     const others = askAboutAdding({ duplicateQuestion, yearQuestion: null }, change);
     if (matches) {
@@ -260,7 +266,11 @@ export class ClaudeActions {
     const outcome = this.#myList.edit(id, field, value, answers, from, whole?.id);
     if (outcome.result !== "saved" || !outcome.checkTitle) return this.#finish(outcome, id, change);
 
-    const checked = await this.#checks.check(id, false, from, this.#whole(change, id)?.id);
+    const isPartOf = this.#whole(change, id)?.id;
+    const checked = await this.#checks.check(id, false, from, isPartOf);
+    const picked = await this.#pickSure(checked, id, from, isPartOf, answers);
+    if (picked?.result === "question") return this.#takeBack(id, change, picked.question);
+    if (picked?.result === "saved") return this.#finish({ ...picked, messages: outcome.messages }, id, change);
     if (checked.result === "matches") {
       return this.#withItem(id, {
         saved: true, change, tell: outcome.messages, ask: [askWhich(change)], ...seeMatches(checked),
@@ -270,6 +280,14 @@ export class ClaudeActions {
       return this.#takeBack(id, change, checked.duplicateQuestion);
     }
     return this.#withItem(id, { saved: true, change, tell: [...outcome.messages, ...this.#why(checked)] });
+  }
+
+  /** Picks the only match, if it's surely the right one. If that can't be saved, I'm asked to pick it as usual. */
+  async #pickSure(
+    checked: CheckOutcome, id: number, { tab }: From, partOf?: number, confirmed: ConfirmableQuestion[] = [],
+  ): Promise<Outcome | null> {
+    if (checked.result !== "matches" || !checked.sure) return null;
+    return this.#checks.pick(id, checked.sure, { confirmed }, { tab }, partOf);
   }
 
   /** The new title had to be saved to check it. Until I say yes, it isn't changed (REQ-EDIT-3). */

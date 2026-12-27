@@ -5,9 +5,10 @@ import {
   MY_COUNTRIES, nothingFromTmdb, withMoved,
 } from "../shared/rules.ts";
 import type {
-  ConfirmableQuestion, DoneExtras, EditableField, Item, ListName, Lists, MatchId, NewItem, Outcome, Place,
+  ConfirmableQuestion, DoneExtras, EditableField, Found, Item, ListName, Lists, MatchId, NewItem, Outcome, Place,
   TmdbDetails, UndoOutcome, Versions, WouldRecommend,
 } from "../shared/types.ts";
+import { isSameTitle } from "./second-try.ts";
 import type { Details } from "./tmdb.ts";
 
 const COLUMNS: Record<EditableField | "tmdb", string> = {
@@ -281,6 +282,21 @@ export class MyList {
     const { before } = whole;
     const duplicates = before && isSame(row, before) ? [] : this.#duplicates(row, id);
     return duplicates.length > 0 ? duplicateQuestion(duplicates, whole.kind === "add" ? "add it" : "change it") : null;
+  }
+
+  /**
+   * The only match, if its title is the same as what I typed, and so is the year
+   * if I typed one (REQ-TITLE-3). Only when I add a movie or change its title.
+   */
+  sureMatch(id: number, matches: Found[], partOf: number | undefined, from: From, typedYear?: string): Found | null {
+    const row = this.#row(id);
+    const whole = this.#whatItsPartOf(partOf, id, from);
+    const [match, ...others] = matches;
+    if (!row || !whole || !match || others.length > 0) return null;
+    if (whole.kind !== "add" && whole.before?.title === row.title) return null;
+    const year = (typedYear ?? row.year).trim();
+    const isSameYear = !year || !match.year || year === match.year;
+    return isSameYear && isSameTitle(match.title, row.title) ? match : null;
   }
 
   /**

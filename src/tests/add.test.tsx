@@ -4,7 +4,7 @@ import {
   add, answer, card, checked, closeTab, DONE, edit, expectMessage, expectNoQuestion, expectQuestion, expectTitles,
   given, givenChecked, givenMatched, openTab, pick, row, settled, tmdb, TO_WATCH_READ, undoBar,
 } from "./harness.tsx";
-import { HEAT, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
+import { HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019 } from "./pretend-tmdb.ts";
 
 // Covers REQ-ORDER-3, REQ-DONE-1
 test("ADD-1: New items go to the bottom", async () => {
@@ -158,6 +158,7 @@ test("ADD-16: A space at the end doesn’t hide a duplicate", async () => {
 // Covers REQ-ADD-2, REQ-TITLE-3
 test("ADD-17: Closing the matches box", async () => {
   await givenMatched(HEAT);
+  tmdb.entries.push(HEAT_1986);
   await openTab();
   await add({ Title: "Heat" });
   const dialog = await expectQuestion(/Which one do you mean\?/);
@@ -201,7 +202,7 @@ test("ADD-15: A movie with no TMDB year is compared by title", async () => {
   await openTab();
   await checked();
   tmdb.state = "works";
-  tmdb.entries = [HEAT];
+  tmdb.entries = [HEAT, HEAT_1986];
   await add({ Title: "Heat" });
   await pick("Heat (1995)");
   await expectQuestion(/“Heat” is already on To watch \/ read\. Do you still want to add it\?/);
@@ -218,6 +219,7 @@ test("ADD-15: A movie with no TMDB year is compared by title", async () => {
 // Covers REQ-ADD-2
 test("a duplicate question I didn't answer counts as Yes for a matched movie too", async () => {
   await givenMatched(HEAT);
+  tmdb.entries.push(HEAT_1986);
   await openTab();
   await add({ Title: "Heat", "Recommended by": "Anna" });
   await pick("Heat (1995)");

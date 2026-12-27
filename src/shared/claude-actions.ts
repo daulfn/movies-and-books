@@ -65,7 +65,7 @@ export const CLAUDE_ACTIONS = {
   add_item: {
     title: "Add an item",
     description:
-      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB, and \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a year, genre, link or notes yourself. If they left something out, such as who recommended it, don't ask for it.",
+      "Adds an item to the bottom of To watch / read. It's saved at once, before any questions. A movie's title is checked in TMDB. If there's only one match, with the same title, it's picked already. Otherwise, \"matches\" are the movies it could be: show them all with their years, and ask which one the user means, even if there's only one. Only fill in what the user told you: never add a year, genre, link or notes yourself. If they left something out, such as who recommended it, don't ask for it.",
     properties: {
       title: { type: "string" },
       type: { type: "string", enum: [...TYPES], description: "Left out: Movie. A TV show is a Movie too." },
