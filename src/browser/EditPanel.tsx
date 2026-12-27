@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { calendarDay, longDay } from "../shared/rules.ts";
 import { type EditableField, type Item, TYPES } from "../shared/types.ts";
 import { type Changes, fieldVersion, type Result } from "./changes.ts";
 import { useTyping } from "./Typing.tsx";
@@ -30,18 +31,25 @@ export function EditPanel({ item, isDone, changes, onLookUp, onFinished }: Props
       <TextField {...shared} field="genre" label="Genre" placeholder={fromTmdb(item.tmdb.genre)} />
       <TextField {...shared} field="link" label="Link" wide />
       <TextField {...shared} field="notes" label="Notes" wide multiline />
-      {isDone && (
-        <>
-          <TextField {...shared} field="dateWatchedRead" label="Date watched / read" />
-          <TextField {...shared} field="rating" label="Rating" />
-          <ChoiceField {...shared} field="wouldRecommend" label="Would recommend" choices={["", "Yes", "No"]} />
-        </>
-      )}
+      {isDone && <DoneFields {...shared} />}
       <LookUpAgain item={item} changes={changes} onLookUp={onLookUp} />
       <p className="wide added">
         Date added: {new Date(item.dateAdded).toLocaleDateString("en-GB", { dateStyle: "long" })}
       </p>
     </div>
+  );
+}
+
+export const isDoneField = (field: EditableField) => ["dateWatchedRead", "rating", "wouldRecommend"].includes(field);
+
+/** The optional fields that only a done item has. */
+export function DoneFields(shared: Omit<FieldProps, "field" | "label">) {
+  return (
+    <>
+      <TextField {...shared} field="dateWatchedRead" label="Date watched / read" isDate />
+      <TextField {...shared} field="rating" label="Rating" placeholder="1 to 5" />
+      <ChoiceField {...shared} field="wouldRecommend" label="Would recommend" choices={["", "Yes", "No"]} />
+    </>
   );
 }
 
@@ -62,13 +70,16 @@ const WONT_BE_SAVED = "won't be saved. Copy it now if you want to keep it.";
 interface TextFieldProps extends FieldProps {
   wide?: boolean;
   multiline?: boolean;
+  /** Shows a calendar. */
+  isDate?: boolean;
   placeholder?: string;
 }
 
 function TextField({
-  item, field, label, changes, track, finishByEnter, wide, multiline, placeholder,
+  item, field, label, changes, track, finishByEnter, wide, multiline, isDate, placeholder,
 }: TextFieldProps) {
-  const saved = String(item[field] ?? "");
+  const savedText = String(item[field] ?? "");
+  const saved = isDate ? calendarDay(savedText) : savedText;
   const latestVersion = fieldVersion(item, field);
   const { isDeleted, start, stop, unsaved, keepUnsaved } = useTyping();
   /**
@@ -104,6 +115,13 @@ function TextField({
   }
 
   async function leave(): Promise<Result> {
+    if (isDate && input.current?.validity.badInput) {
+      // Only part of a date, e.g. no year, so the saved one stays.
+      input.current.value = saved;
+      setTyped(null);
+      stop(item, field);
+      return "saved";
+    }
     if (typed === null) return "saved";
     const { text } = typed;
     let outcome: Result = "saved";
@@ -123,7 +141,7 @@ function TextField({
         setIsSaving(false);
       }
       if (result === "failed") return result;
-      if (result === "changed elsewhere") keepUnsaved(item, field, text);
+      if (result === "changed elsewhere") keepUnsaved(item, field, isDate ? longDay(text) : text);
       // After a No to a year in the future, the cursor goes back so I can correct it.
       if (result === "not made" && field === "year") setTimeout(() => input.current?.focus());
       version = latest;
@@ -153,6 +171,7 @@ function TextField({
           <input
             autoComplete="off"
             {...common}
+            {...(isDate && { type: "date", max: "9999-12-31" })}
             onKeyDown={(event) => {
               const input = event.currentTarget;
               if (event.key === "Enter" && !event.nativeEvent.isComposing) finishByEnter(() => input.blur());
@@ -160,6 +179,7 @@ function TextField({
           />
         )}
       </label>
+      {isDate && savedText && !saved && <p className="rough-date">Now: {savedText}</p>}
       {isChangedElsewhere && (
         <p role="alert" className="changed-elsewhere">
           {isGone

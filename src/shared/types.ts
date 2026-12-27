@@ -99,11 +99,12 @@ export interface NewItem {
   notes?: string;
 }
 
+/** What I can say when marking an item done. Left out: today's date, and the rest stays as it was (REQ-DONE-4). */
 export interface DoneExtras {
-  dateWatchedRead: string;
+  dateWatchedRead?: string;
   /** As typed. */
-  rating: string;
-  wouldRecommend: WouldRecommend;
+  rating?: string;
+  wouldRecommend?: WouldRecommend;
 }
 
 export interface Lists {

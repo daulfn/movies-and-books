@@ -54,7 +54,7 @@ Each requirement has an ID, e.g. `REQ-ADD-2`, so tests, examples and reviews can
 | Recommender | Me, optional | Free text: "Anna", "Pivot podcast". |
 | Link | Me, optional | e.g. a YouTube or article URL. Saved as I type it; clickable only if it’s a web address. |
 | Notes | Me, optional | Anything else: why it was recommended, what it's about. |
-| Date watched / read | Me, optional | Added when I mark it done (3.3), or later. The app never fills it in. |
+| Date watched / read | Me, optional | Today's date when I mark it done (3.3). I can change or clear it. |
 | Rating | Me, optional | 1 to 5, whole numbers only. Added when I mark it done (3.3), or later. |
 | Would recommend | Me, optional | Yes or no. Added when I mark it done (3.3), or later. |
 | Where to watch | **The app** (movies) | See 3.6. |
@@ -92,12 +92,12 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 ### 3.3 Two lists: "To watch / read" and "Done"
 
 - `REQ-DONE-1` New items go on the **To watch / read** list.
-- `REQ-DONE-2` Marking an item **done** moves it to the **Done** list. It is not deleted; it stays as my history.
-- `REQ-DONE-3` When marking done, I can *optionally* add (and change them later, like any field I fill in):
-  - the date I watched or read it (left blank unless I enter it; the app never fills it in or checks it, so any date I type is saved),
+- `REQ-DONE-2` Marking an item **done** moves it to the **Done** list at once, with one click. It is not deleted; it stays as my history.
+- `REQ-DONE-3` Right after I mark an item done, the app shows these fields on it, in Done. They're optional, and save automatically. They close when I press Enter, click outside the card, or click Close, as the Edit form does. I can *optionally* add (and change them later, like any field I fill in):
+  - the date I watched or read it (today's date, unless I pick another one in the calendar or clear it; the app doesn't check it),
   - a rating from 1 to 5 (whole numbers only),
   - "would recommend": yes or no.
-- `REQ-DONE-4` I can move a done item back to To watch / read at any time (e.g. if I marked it by mistake last week). It goes to the bottom, and keeps its date, rating and "would recommend" in case I mark it done again. They aren’t shown on To watch / read; they show again when I mark it done, and I can change them then. Undo right after marking done is different: it puts the item back exactly where it was (3.7).
+- `REQ-DONE-4` I can move a done item back to To watch / read at any time (e.g. if I marked it by mistake last week). It goes to the bottom, and keeps its rating and "would recommend" in case I mark it done again. Its date is then the new day's. They aren’t shown on To watch / read; they show again when I mark it done, and I can change them then. Undo right after marking done is different: it puts the item back exactly where it was (3.7).
 
 ### 3.4 *(removed: the recommender is just an optional field, see `REQ-ADD-1`)*
 
@@ -110,7 +110,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 - `REQ-ORDER-1` The **To watch / read** list is in **my priority order**: the first item is the one I want to watch or read first.
 - `REQ-ORDER-2` I can move any item on To watch / read **up or down**, or **straight to the top or bottom**, and the order is saved. If my tab hasn’t caught up yet with a change made elsewhere, a move uses the saved order, not the one on my screen, and my tab then shows the result.
 - `REQ-ORDER-3` **New items are added at the bottom** and stay there until I move them.
-- `REQ-ORDER-4` The **Done** list is ordered by when I marked each item done, not by the optional date I typed. The most recently done item is at the bottom.
+- `REQ-ORDER-4` The **Done** list is ordered by when I marked each item done, not by the date watched / read. The most recently done item is at the bottom.
 
 ### 3.6 Where to watch
 
@@ -125,7 +125,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
 - `REQ-EDIT-2` I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
-- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add. If I close the tab while typing in an existing item's field, my text is saved. If I close it before answering a question about a change to an existing item (a duplicate, or a year in the future), or before I finish marking an item done, the change isn't made.
+- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add. If I close the tab while typing in an existing item's field, my text is saved. If I close it before answering a question about a change to an existing item (a duplicate, or a year in the future), the change isn't made.
 - `REQ-EDIT-4` A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
 - `REQ-EDIT-5` I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux). Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top). If that item is no longer on the list, it goes just below the nearest item above it that still is (or at the top). Undo never asks about duplicates: if undoing brings back an item with the same title as another one, both stay. It remembers my last 100 changes. Undo history is cleared when I close the tab; after that, changes are permanent. If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab. Every change can be undone: adding, editing, deleting, reordering, marking done and moving back. While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change. Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8). Undo says what it undid. I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux). Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
 - `REQ-EDIT-6` Any change, made in another tab or through Claude, shows up in every open tab within 5 seconds, without reloading. Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved. If something else changes **the same field** I'm typing in:
@@ -146,7 +146,7 @@ Through Claude, I can:
 
 - `REQ-CHAT-1` **add** an item (with the title check in 3.2). If I leave out an optional field, such as who recommended the item, Claude doesn't ask for it.
 - `REQ-CHAT-2` **list** what's on To watch / read or Done,
-- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"). Claude doesn't ask for these if I don't give them.
+- `REQ-CHAT-3` **mark** an item done (with the optional date, rating and "would recommend"). Claude doesn't ask for these if I don't give them. If I don't say when, the date is today's.
 - `REQ-CHAT-4` **move back** a done item to To watch / read ("I didn't actually finish Heat"); it goes to the bottom, as in 3.3,
 - `REQ-CHAT-5` **reorder** ("move Past Lives to the top"),
 - `REQ-CHAT-6` **ask where** something is available (Claude always looks it up again, gives the latest result with today’s date, and saves it in the app, so the browser shows the same),
@@ -590,8 +590,8 @@ These become the tests. How to read them:
 **DONE-2: Done with no extras** *(slice 1a)* · covers `REQ-DONE-3`
 
 - **Given** A is on To watch / read
-- **When** I mark A done without a date, rating or "would recommend"
-- **Then** A moves to Done, and date, rating and "would recommend" all show as blank
+- **When** I mark A done and add nothing else
+- **Then** A moves to Done with today's date, and rating and "would recommend" show as blank
 
 **DONE-3: Move back to To watch / read** *(slice 1a)* · covers `REQ-DONE-4`
 
@@ -601,9 +601,9 @@ These become the tests. How to read them:
 
 **DONE-4: Rating outside 1–5 is refused** *(slice 1a)* · covers `REQ-DONE-3`, `CON-10`
 
-- **Given** I'm marking an item done
-- **When** I enter a rating of 0 or 6 and finish marking it done
-- **Then** the item is marked done without a rating, and the app says the rating must be 1 to 5
+- **Given** I just marked an item done, and its optional fields are open
+- **When** I enter a rating of 0 or 6
+- **Then** the app says the rating must be 1 to 5, and the item stays on Done without a rating
 
 **DONE-5: Undo right after marking done** *(slice 1b)* · covers `REQ-EDIT-5`
 
@@ -619,6 +619,19 @@ These become the tests. How to read them:
 - **When** I move it back to To watch / read
 - **Then** “Heat” shows no rating on To watch / read
 - **And** when I mark it done again, rating 4 is filled in, and I can change it
+
+**DONE-8: One click is enough** *(slice 1a)* · covers `REQ-DONE-2`, `REQ-DONE-3`
+
+- **Given** To watch / read is A, B, and C is on Done
+- **When** I click "Mark as watched" on A, and close the tab without filling anything in
+- **Then** when I open the app again, To watch / read is B, and Done is C, A, with today's date on A
+
+**DONE-9: Another date, or none** *(slice 1a)* · covers `REQ-DONE-3`
+
+- **Given** I just marked "Heat" done, and it shows today's date
+- **When** I pick 20 December 2026 in the calendar
+- **Then** "Heat" shows 20 December 2026
+- **And** if I clear the date, "Heat" shows no date
 
 ### WATCH: where to watch (3.6)
 

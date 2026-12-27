@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { isMotionReduced } from "./motion.ts";
 
 const SLIDE: KeyframeAnimationOptions = { duration: 450, easing: "cubic-bezier(0.3, 0, 0.2, 1)" };
 const HIGHLIGHT: KeyframeAnimationOptions = { duration: 1_600, easing: "ease-in" };
@@ -21,7 +22,7 @@ export function useSlide(list: RefObject<HTMLElement | null>, order: unknown) {
     playing.current.forEach((animation) => animation.cancel());
     playing.current = [];
 
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!isMotionReduced()) {
       const newTops = topsOf(list.current);
       for (const [card, top] of newTops) {
         const distance = (tops.get(card) ?? top) - top;

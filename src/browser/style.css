@@ -139,6 +139,7 @@ header > div { display: flex; }
 .add input { scroll-margin-top: 10rem; }
 
 .field { display: grid; gap: 0.4rem; min-width: 0; align-content: start; }
+.rough-date { color: var(--muted); font-size: 0.85rem; }
 .changed-elsewhere { padding: 0.5rem 0.65rem; background: var(--warn); border-radius: 6px; font-size: 0.9rem; }
 .unsaved { display: grid; gap: 0.5rem; padding: 0.75rem; background: var(--unsaved); border-radius: 8px; font-size: 0.9rem; min-width: 0; }
 .unsaved-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }

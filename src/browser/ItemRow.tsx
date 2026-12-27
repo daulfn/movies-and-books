@@ -3,10 +3,10 @@ import { useId, useRef, useState } from "react";
 import { shown } from "../shared/rules.ts";
 import type { Item, Type } from "../shared/types.ts";
 import { type Changes, fieldVersion } from "./changes.ts";
-import { DoneForm } from "./DoneForm.tsx";
-import { EditPanel } from "./EditPanel.tsx";
+import { EditPanel, isDoneField } from "./EditPanel.tsx";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { JustDonePanel } from "./JustDonePanel.tsx";
 import { Poster } from "./Poster.tsx";
 import { useTyping } from "./Typing.tsx";
 import { UnsavedBox } from "./UnsavedBox.tsx";
@@ -30,21 +30,37 @@ interface Props {
   isLast?: boolean;
   /** Moves the item straight to the top or bottom. */
   onMove?(place: "top" | "bottom"): void;
+  /** Marks it done. */
+  onMark?(): void;
+  /** Moves it back to To watch / read. */
+  onMoveBack?(): void;
+  /** I just marked it done, so its optional fields are open. */
+  isJustDone?: boolean;
+  /** I'm finished with those fields. */
+  onFinished?(): void;
   changes: Changes;
 }
 
-export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Props) {
-  const [open, setOpen] = useState<"nothing" | "edit" | "done form">("nothing");
+export function ItemRow({
+  item, isDone, isFirst, isLast, onMove, onMark, onMoveBack, isJustDone = false, onFinished, changes,
+}: Props) {
+  const [isEditing, setIsEditing] = useState(false);
   // Only items on To watch / read can be dragged. Done is in the order I finished things.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     disabled: isDone,
   });
+  const isOpen = isEditing || isJustDone;
   const editButton = useRef<HTMLButtonElement>(null);
+  function close(byEnter: boolean) {
+    setIsEditing(false);
+    if (isJustDone) onFinished?.();
+    // So that the keyboard carries on from here.
+    if (byEnter) editButton.current?.focus();
+  }
   const { unsaved } = useTyping();
   const address = webAddress(item.link);
   const doneWord = DONE_WORDS[item.type];
-  const markWords = `Mark as ${doneWord.toLowerCase()}`;
   const { label, match, genre: tmdbGenre, couldntUpdate } = item.tmdb;
   const year = shown(item, "year");
   const genre = shown(item, "genre");
@@ -164,67 +180,55 @@ export function ItemRow({ item, isDone, isFirst, isLast, onMove, changes }: Prop
         </div>
       )}
 
-      {open === "done form" ? (
-        <DoneForm
-          item={item}
-          markWords={markWords}
-          onCancel={() => setOpen("nothing")}
-          onFinish={(extras) => changes.markDone(item, extras)}
-        />
-      ) : (
-        <div className="buttons">
-          {isDone ? (
-            <button type="button" className="move-back" onClick={() => void changes.moveBack(item)}>
-              <Icon name="undo" />
-              Move back to To watch / read
-            </button>
-          ) : (
-            <button type="button" className="mark" onClick={() => setOpen("done form")}>
-              <Icon name="check" />
-              {markWords}
-            </button>
-          )}
-          {hasWatch && (
-            <button
-              type="button"
-              className="where"
-              aria-expanded={isWatchOpen}
-              aria-controls={watchId}
-              onClick={() => setIsWatchOpen(!isWatchOpen)}
-            >
-              <Icon name="tv" />
-              Where to watch
-              <Icon name="down" />
-            </button>
-          )}
-          <div className="at-the-edge">
-            <IconButton
-              ref={editButton}
-              icon={open === "edit" ? "close" : "pencil"}
-              name={open === "edit" ? "Close" : "Edit"}
-              aria-expanded={open === "edit"}
-              onClick={() => setOpen(open === "edit" ? "nothing" : "edit")}
-            />
-            <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
-          </div>
+      <div className="buttons">
+        {isDone ? (
+          <button type="button" className="move-back" onClick={onMoveBack}>
+            <Icon name="undo" />
+            Move back to To watch / read
+          </button>
+        ) : (
+          <button type="button" className="mark" onClick={onMark}>
+            <Icon name="check" />
+            Mark as {doneWord.toLowerCase()}
+          </button>
+        )}
+        {hasWatch && (
+          <button
+            type="button"
+            className="where"
+            aria-expanded={isWatchOpen}
+            aria-controls={watchId}
+            onClick={() => setIsWatchOpen(!isWatchOpen)}
+          >
+            <Icon name="tv" />
+            Where to watch
+            <Icon name="down" />
+          </button>
+        )}
+        <div className="at-the-edge">
+          <IconButton
+            ref={editButton}
+            icon={isOpen ? "close" : "pencil"}
+            name={isOpen ? "Close" : "Edit"}
+            aria-expanded={isOpen}
+            onClick={() => (isOpen ? close(false) : setIsEditing(true))}
+          />
+          <IconButton icon="trash can" name="Delete" onClick={() => void changes.delete(item)} />
         </div>
-      )}
-      {hasWatch && open !== "done form" && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
-      {open === "edit" ? (
+      </div>
+      {hasWatch && <WhereToWatch id={watchId} item={item} isOpen={isWatchOpen} />}
+      {isJustDone && <JustDonePanel item={item} changes={changes} onFinished={close} />}
+      {isEditing ? (
         <EditPanel
           item={item}
           isDone={isDone}
           changes={changes}
           onLookUp={() => setIsWatchOpen(true)}
-          onFinished={(byEnter) => {
-            setOpen("nothing");
-            // So that the keyboard carries on from here.
-            if (byEnter) editButton.current?.focus();
-          }}
+          onFinished={close}
         />
       ) : (
         unsaved
-          .filter(({ itemId }) => itemId === item.id)
+          .filter(({ itemId, field }) => itemId === item.id && !(isJustDone && isDoneField(field)))
           .map((text) => <UnsavedBox key={text.key} unsaved={text} />)
       )}
     </li>

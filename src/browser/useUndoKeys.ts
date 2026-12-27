@@ -3,13 +3,19 @@ import { useEffect, useEffectEvent } from "react";
 /**
  * Cmd+Z and Cmd+Shift+Z (Ctrl on Windows and Linux). While I'm typing in a field,
  * the browser's own undo works on the text. If I haven't typed anything in it,
- * they undo and redo my changes to the list.
+ * they undo and redo my changes to the list. A calendar has no undo of its own, so
+ * there they save the date first, and then undo that.
  */
 export function useUndoKeys(page: EventTarget, isOn: boolean, press: (key: "undo" | "redo") => void) {
   const pressed = useEffectEvent((event: KeyboardEvent, isTyping: boolean) => {
     if (!isOn || isTyping || !isZ(event) || !(event.metaKey || event.ctrlKey) || event.altKey) return;
     event.preventDefault();
-    press(event.shiftKey ? "redo" : "undo");
+    const key = event.shiftKey ? "redo" : "undo";
+    if (!isCalendar(event.target)) return press(key);
+    event.target.blur();
+    event.target.focus();
+    // Leaving the field has to have sent the date first.
+    setTimeout(() => press(key));
   });
 
   useEffect(() => {
@@ -40,7 +46,12 @@ export function useUndoKeys(page: EventTarget, isOn: boolean, press: (key: "undo
 }
 
 function textIn(target: EventTarget | null): string | null {
+  if (isCalendar(target)) return null;
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target.value : null;
+}
+
+function isCalendar(target: EventTarget | null): target is HTMLInputElement {
+  return target instanceof HTMLInputElement && target.type === "date";
 }
 
 /** Z, also on a keyboard set to another alphabet, where that key types another letter. */

@@ -1,6 +1,6 @@
 import { cutToLimit } from "../shared/rules.ts";
 import type {
-  CheckOutcome, ConfirmableQuestion, DoneExtras, EditableField, Lists, LookUpOutcome, MatchId, NewItem, Outcome, Place,
+  CheckOutcome, ConfirmableQuestion, EditableField, Lists, LookUpOutcome, MatchId, NewItem, Outcome, Place,
   UndoOutcome, Updates,
 } from "../shared/types.ts";
 import { createHistory } from "./history.ts";
@@ -110,7 +110,7 @@ export function createApi({
 
     edit: (id: number, field: EditableField, value: string, version: number, confirmed: ConfirmableQuestion[]) =>
       change("PATCH", `items/${id}`, { field, value, version, confirmed }),
-    /** The answer is part of adding the item or marking it done, so they're undone together. */
+    /** The answer is part of adding the item, so they're undone together. */
     answerAsPartOf: (id: number, field: EditableField, value: string, version: number, partOf: number) =>
       inOrder(() => request<Outcome>("PATCH", `items/${id}`, { field, value, version, confirmed: [], partOf })),
     /** Takes back an edit after a No to the duplicate question, as if it was never made. */
@@ -142,8 +142,7 @@ export function createApi({
     /** Looks up where to watch: in one country, or again in every country shown. */
     lookUp: (id: number, country?: string) => request<LookUpOutcome>("POST", `items/${id}/look-up`, { country }),
 
-    markDone: (id: number, extras: DoneExtras, version: number) =>
-      change("POST", `items/${id}/done`, { ...extras, version }),
+    markDone: (id: number, version: number) => change("POST", `items/${id}/done`, { version }),
     moveBack: (id: number, version: number, confirmed: ConfirmableQuestion[]) =>
       change("POST", `items/${id}/move-back`, { version, confirmed }),
     move: (id: number, place: Place, version: number) => change("POST", `items/${id}/move`, { place, version }),

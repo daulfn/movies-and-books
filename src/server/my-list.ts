@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  cutToLimit, FUTURE_YEAR_QUESTION, hasLimit, isFutureYear, isWholeNumber, limitMessage,
+  cutToLimit, FUTURE_YEAR_QUESTION, hasLimit, isFutureYear, isWholeNumber, limitMessage, longDay,
   MY_COUNTRIES, nothingFromTmdb, withMoved,
 } from "../shared/rules.ts";
 import type {
@@ -432,12 +432,14 @@ export class MyList {
       const row = this.#snapshot(id);
       if (!row || isOutOfDate(from, row, "place")) return this.#changedElsewhere(id);
       const messages: string[] = [];
-      let rating = parseRating(extras.rating);
+      let rating = extras.rating === undefined ? row.rating : parseRating(extras.rating);
       if (rating === "refused") {
         messages.push(RATING_REFUSED);
         rating = row.rating;
       }
-      const after = { dateWatchedRead: extras.dateWatchedRead, rating, wouldRecommend: extras.wouldRecommend };
+      const today = this.#now().toLocaleDateString("en-GB", { dateStyle: "long" });
+      const { dateWatchedRead = today, wouldRecommend = row.wouldRecommend } = extras;
+      const after = { dateWatchedRead: longDay(dateWatchedRead), rating, wouldRecommend };
       this.#database
         .prepare(
           `UPDATE items SET is_done = 1, position = ?, date_watched_read = ?, rating = ?, would_recommend = ?
@@ -742,6 +744,7 @@ export class MyList {
     const cut = cutToLimit(field, trimmed);
     if (cut !== trimmed && hasLimit(field)) messages.push(limitMessage(field));
     if (field === "title") return cut.trimEnd();
+    if (field === "dateWatchedRead") return longDay(cut);
     if (field === "recommender" && !cut.trim()) return "";
     if (field === "year" && cut.trim() && !isWholeNumber(cut)) messages.push(YEAR_NOT_A_NUMBER);
     return cut;

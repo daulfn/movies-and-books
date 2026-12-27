@@ -6,8 +6,8 @@ import type { Result } from "./changes.ts";
 const ON_TOP = ".backdrop, .messages";
 
 /**
- * Closes the Edit form when I'm finished: I pressed Enter, or clicked outside the
- * card (REQ-EDIT-8). It waits until what I typed is saved. If it isn't, the form stays open.
+ * Closes the fields open on a card when I'm finished: I pressed Enter, or clicked outside
+ * the card (REQ-EDIT-8, REQ-DONE-3). It waits until what I typed is saved. If it isn't, the form stays open.
  */
 export function useFinishing(form: RefObject<HTMLElement | null>, close: (byEnter: boolean) => void) {
   /** For each field: the edit that's being saved, or that couldn't be, so its text is only on screen. */

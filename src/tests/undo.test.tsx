@@ -2,7 +2,7 @@ import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import {
   add, answer, app, card, click, clickInMessage, clickUndoBar, DONE, drag, edit, expectMessage,
-  expectNoMessages, expectNoQuestion, expectTitles, given, markDone, openTab, pressCmdZ, reopenTab, row,
+  expectNoMessages, expectNoQuestion, expectTitles, given, mark, markDone, openTab, pressCmdZ, reopenTab, row, scrolls,
   settled, switchTo, titles, TO_WATCH_READ, typeInField, undoBar, user,
 } from "./harness.tsx";
 
@@ -17,12 +17,71 @@ const WAYS = [["the Undo button", () => clickUndoBar("Undo")], ["Cmd+Z", () => p
 test.each(WAYS)("DONE-5: Undo right after marking done (%s)", async (_way, undo) => {
   givenItems("A", "B", "C");
   await openTab();
-  await markDone("B", { Rating: "4" });
-  await expectTitles(DONE, ["B"]);
+  window.scrollY = 300;
+  await mark("B");
   await undo();
   await expectTitles(TO_WATCH_READ, ["A", "B", "C"]);
   expect(titles(DONE)).toEqual([]);
-  expect(app.database.prepare("SELECT rating FROM items WHERE title = 'B'").get()).toEqual({ rating: null });
+  expect(app.database.prepare("SELECT date_watched_read AS date FROM items WHERE title = 'B'").get()).toEqual({ date: "" });
+  // The page goes back to B too.
+  await waitFor(() => expect(scrolls).toEqual(["B", 300]));
+  window.scrollY = 0;
+});
+
+// Covers REQ-DONE-3, REQ-EDIT-5
+test.each(WAYS)("undo takes back a rating first, and then marking done (%s)", async (_way, undo) => {
+  givenItems("A");
+  await openTab();
+  await markDone("A", { Rating: "4" });
+  expect(within(row("A", DONE)).getByTitle("Rating: 4 out of 5")).toBeTruthy();
+  await undo();
+  await settled();
+  expect(titles(DONE)).toEqual(["A"]);
+  // It's still on Done, so the page stays there.
+  expect(scrolls).toEqual(["A"]);
+  expect(app.database.prepare("SELECT rating FROM items").get()).toEqual({ rating: null });
+  await undo();
+  await expectTitles(TO_WATCH_READ, ["A"]);
+});
+
+// Covers REQ-EDIT-5
+test("the page only goes back when undo moves the item back, not for another change to it", async () => {
+  givenItems("A", "B");
+  await openTab();
+  await markDone("A");
+  await clickUndoBar("Undo");
+  await waitFor(() => expect(scrolls).toEqual(["A", 0]));
+  await click("A", "Delete");
+  await expectTitles(TO_WATCH_READ, ["B"]);
+  await clickUndoBar("Undo");
+  await expectTitles(TO_WATCH_READ, ["A", "B"]);
+  await settled();
+  expect(scrolls).toEqual(["A", 0]);
+});
+
+// Covers REQ-DONE-3, REQ-EDIT-5
+test("the optional fields don't open again when I redo marking done", async () => {
+  givenItems("A");
+  await openTab();
+  await mark("A");
+  await pressCmdZ();
+  await expectTitles(TO_WATCH_READ, ["A"]);
+  await clickUndoBar("Redo");
+  await expectTitles(DONE, ["A"]);
+  expect(within(row("A", DONE)).queryByLabelText("Rating")).toBeNull();
+});
+
+// Covers REQ-EDIT-5
+test("Cmd+Z in the calendar, after picking another day, takes back that day", async () => {
+  givenItems("A");
+  await openTab();
+  const date = (await mark("A")).getByLabelText<HTMLInputElement>("Date watched / read");
+  fireEvent.change(date, { target: { value: "2026-12-05" } });
+  await pressCmdZ();
+  await waitFor(() => expect(undoBar("Redo").disabled).toBe(false));
+  await settled();
+  expect(date.value).toBe("2026-12-18");
+  expect(card("A", DONE)).toContain("18 December 2026");
 });
 
 // Covers REQ-EDIT-2, REQ-EDIT-5

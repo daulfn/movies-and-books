@@ -1,16 +1,17 @@
 import {
-  useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import type { Lists } from "../shared/types.ts";
+import type { Item, Lists } from "../shared/types.ts";
 import { About } from "./About.tsx";
 import { AddForm, keepCursor } from "./AddForm.tsx";
 import type { Api } from "./api.ts";
-import { type Ask, createChanges } from "./changes.ts";
+import { type Ask, createChanges, type Result } from "./changes.ts";
 import { EmptyList } from "./EmptyList.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { useMessages } from "./messages.ts";
+import { smoothly } from "./motion.ts";
 import { type AnswerTo, type Question, QuestionDialog } from "./QuestionDialog.tsx";
 import { SortableItems } from "./SortableItems.tsx";
 import { TypingContext, useTypingIn } from "./Typing.tsx";
@@ -25,6 +26,16 @@ interface Props {
   /** Where key presses, and the tab being shown or hidden, are heard. */
   page?: EventTarget;
 }
+
+/** An item I marked done or moved back, the list it was on, and where I was on the page. */
+interface Moved {
+  id: number;
+  from: "toWatchRead" | "done";
+  scrollY: number;
+}
+
+/** So the second click of a double click doesn't also move the next item, which moved up to the same place. */
+const DOUBLE_CLICK = 500;
 
 /** REQ-EDIT-6 allows 5 seconds. */
 const CHECK_EVERY = 2_000;
@@ -116,10 +127,69 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
   // While I'm typing, clicking Undo first leaves the field, and then undoes that edit.
   const canUndo = history.undoable.length > 0 || history.isCut || isTyping;
 
-  useUndoKeys(page, questions.length === 0, (key) => void changes[key]());
-
   const toWatchReadList = useRef<HTMLOListElement>(null);
   const slideNext = useSlide(toWatchReadList, lists?.toWatchRead);
+
+  /** The item whose optional fields are open. */
+  const [justDone, setJustDone] = useState<number | null>(null);
+  if (justDone !== null && lists && !lists.done.some(({ id }) => id === justDone)) setJustDone(null);
+
+  const lastMoved = useRef<Moved | null>(null);
+  const isMovingFrom = useRef<Moved["from"] | null>(null);
+  /** Where the page still has to go: to the item I moved back, or where I was before what I undid. */
+  const [goingTo, setGoingTo] = useState<(Moved & { isUndone: boolean }) | null>(null);
+
+  async function moveFrom(from: Moved["from"], { id }: Item, move: () => Promise<Result>): Promise<boolean> {
+    if (isMovingFrom.current === from) return false;
+    isMovingFrom.current = from;
+    const { scrollY } = window;
+    const isMoved = (await move()) === "saved";
+    const release = () => {
+      if (isMovingFrom.current === from) isMovingFrom.current = null;
+    };
+    if (isMoved) {
+      lastMoved.current = { id, from, scrollY };
+      setTimeout(release, DOUBLE_CLICK);
+    } else {
+      release();
+    }
+    return isMoved;
+  }
+
+  async function markDone(item: Item) {
+    if (await moveFrom("toWatchRead", item, () => changes.markDone(item))) setJustDone(item.id);
+  }
+
+  async function moveBack(item: Item) {
+    if (await moveFrom("done", item, () => changes.moveBack(item))) {
+      setGoingTo({ ...lastMoved.current!, isUndone: false });
+    }
+  }
+
+  const isOn = (list: Moved["from"], id: number) => lists?.[list].some((item) => item.id === id) ?? false;
+
+  async function undo() {
+    const last = lastMoved.current;
+    const isStillMoved = last !== null && isOn(last.from === "done" ? "toWatchRead" : "done", last.id);
+    await changes.undo();
+    if (isStillMoved) setGoingTo({ ...last, isUndone: true });
+  }
+
+  const go = useEffectEvent(({ id, from, scrollY, isUndone }: Moved & { isUndone: boolean }) => {
+    const behavior = smoothly();
+    if (!isUndone) {
+      const index = lists?.toWatchRead.findIndex((item) => item.id === id) ?? -1;
+      toWatchReadList.current?.children[index]?.scrollIntoView({ block: "center", behavior });
+    } else if (isOn(from, id)) {
+      // It's back where it was. Otherwise I'd be looking at the place it just left.
+      window.scrollTo({ top: scrollY, behavior });
+    }
+  });
+  useLayoutEffect(() => {
+    if (goingTo) go(goingTo);
+  }, [goingTo]);
+
+  useUndoKeys(page, questions.length === 0, (key) => void (key === "undo" ? undo() : changes.redo()));
 
   const closeAddForm = () => {
     // Gone before the cursor moves, so leaving the year field asks nothing.
@@ -154,7 +224,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
         <header>
           <h1>Movies and Books Ideas</h1>
           <div role="group" aria-label="Undo and redo">
-            <IconButton icon="undo" name="Undo" disabled={!canUndo} onClick={() => void changes.undo()} />
+            <IconButton icon="undo" name="Undo" disabled={!canUndo} onClick={() => void undo()} />
             <IconButton
               icon="redo"
               name="Redo"
@@ -197,6 +267,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
                         slideNext(index);
                         void changes.move(item, place);
                       }}
+                      onMark={() => void markDone(item)}
                       changes={changes}
                     />
                   ))}
@@ -208,7 +279,15 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
               {lists.done.length === 0 && <p className="empty">What you've watched or read will show here.</p>}
               <ul>
                 {lists.done.map((item) => (
-                  <ItemRow key={item.id} item={item} isDone changes={changes} />
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    isDone
+                    isJustDone={justDone === item.id}
+                    onFinished={() => setJustDone((current) => (current === item.id ? null : current))}
+                    onMoveBack={() => void moveBack(item)}
+                    changes={changes}
+                  />
                 ))}
               </ul>
             </section>
