@@ -5,7 +5,7 @@ import { Unreachable } from "../server/tmdb.ts";
 import {
   add, answer, app, card, DONE, checked, click, clickUndoBar, closeTab, edit, expectMatches, expectMessage, expectNoMessages,
   expectNoQuestion, expectQuestion, expectTitles, expectUnsavedBox, given, givenChecked, givenMatched, openTab, pick, pressCmdZ, reopenTab,
-  row, settled, tmdb, titles, TO_WATCH_READ, typeInField, undoBar, user,
+  row, settled, tmdb, titles, TO_WATCH_READ, typeInField, undoBar, user, whereToWatch,
 } from "./harness.tsx";
 import {
   BUDAPEST, CASINO, CASINO_ROYALE, DARK, DUNE, type Entry, HEAT, HEAT_1986, LITTLE_WOMEN_1994, LITTLE_WOMEN_2019,
@@ -107,6 +107,16 @@ test("TITLE-8: My genre differs from TMDB's", async () => {
   await click("The Grand Budapest Hotel", "Use TMDB's genre");
   await expectCard("The Grand Budapest Hotel", "Comedy (from TMDB)");
   expect(card("The Grand Budapest Hotel")).not.toMatch(/Adventure|TMDB calls this/);
+});
+
+// Covers REQ-TITLE-14
+test("if I clear the genre I typed, TMDB's comes back", async () => {
+  await givenMatched(HEAT, { genre: "Cops" });
+  await openTab();
+  await expectCard("Heat", "Cops (added by me)");
+  await edit("Heat", "Genre", "");
+  await expectCard("Heat", "1995 · Crime, Drama, Thriller (from TMDB)");
+  expect(card("Heat")).not.toContain("Cops");
 });
 
 // Covers REQ-TITLE-16
@@ -262,15 +272,17 @@ test("TITLE-21: All of TMDB’s genres are saved", async () => {
 // Covers REQ-TITLE-13
 test("TITLE-22: Renamed, matches not picked yet", async () => {
   await givenMatched(HEAT);
-  tmdb.entries.push(CASINO, CASINO_ROYALE);
+  tmdb.entries.push({ ...CASINO, services: { GB: { flatrate: ["MUBI"] } } }, CASINO_ROYALE);
   await openTab();
   await edit("Heat", "Title", "Casino");
   await expectMatches("Casino (1995)");
   await pressEscape();
   await expectCard("Casino", "1995 · Crime, Drama, Thriller (from TMDB)", "pick a match", MAY_BE_OLD);
+  expect(whereToWatch("Casino", "United Kingdom")).toContain("Netflix");
   await click("Casino", "pick a match");
   await pick("Casino (1995)");
   await expectCard("Casino", "1995 · Drama, Crime (from TMDB)");
+  expect(whereToWatch("Casino", "United Kingdom")).toMatch(/^United Kingdom MUBI ·/);
   expect(card("Casino")).not.toContain(MAY_BE_OLD);
   expect(card("Casino")).not.toContain("pick a match");
 });
@@ -448,13 +460,19 @@ const expectUnmatched = async (title: string, ...texts: string[]) => {
 
 // Covers REQ-TITLE-19
 test("TITLE-39: I correct the year, and that one exists", async () => {
-  tmdb.entries = [...OTHER_OPPENHEIMERS];
-  await givenMatched(OPPENHEIMER);
+  const [from1980, ...others] = OTHER_OPPENHEIMERS;
+  tmdb.entries = [{ ...from1980!, services: { GB: { flatrate: ["BBC iPlayer"] } } }, ...others];
+  await givenMatched({ ...OPPENHEIMER, services: { GB: { flatrate: ["Netflix"] } } });
   await openTab();
+  await checked();
+  expect(posterOn("Oppenheimer")!.getAttribute("src")).toBe("/posters/872585.jpg");
+  expect(whereToWatch("Oppenheimer", "United Kingdom")).toContain("Netflix");
   await edit("Oppenheimer", "Year", "1980");
   await expectCard("Oppenheimer", "1980 · Drama (from TMDB)");
-  await settled();
+  await checked();
   expectNoQuestion();
+  expect(posterOn("Oppenheimer")!.getAttribute("src")).toBe("/posters/5834.jpg");
+  expect(whereToWatch("Oppenheimer", "United Kingdom")).toMatch(/^United Kingdom BBC iPlayer ·/);
   expect(app.myList.lists().toWatchRead[0]!.tmdb.match).toMatchObject({ kind: "tv", id: 5834 });
   await expectTitles(TO_WATCH_READ, ["Oppenheimer"]);
   // The year and the match are one change.

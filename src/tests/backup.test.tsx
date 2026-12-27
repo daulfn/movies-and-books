@@ -17,7 +17,7 @@ import { MyList } from "../server/my-list.ts";
 import { restore } from "../server/restore.ts";
 import { readSettings } from "../server/settings.ts";
 import {
-  add, app, click, clock, drive, expectMessage, expectNoMessages, expectTitles, folder, given, openTab, places,
+  add, app, click, clock, drive, expectMessage, expectNoMessages, expectTitles, folder, given, openTab, places, read,
   reopenTab, settled, titles, TO_WATCH_READ, undoBar,
 } from "./harness.tsx";
 
@@ -77,6 +77,16 @@ test("DATA-3: Only the last 10 backups are kept", async () => {
   writeFileSync(join(driveFolder(), "something of mine.txt"), "");
   await useMyList();
   expect(copiesIn(driveFolder())).toEqual([...days.slice(1), "list 2026-12-18.sqlite", "something of mine.txt"]);
+});
+
+// Covers CON-6, CON-7
+test("the folder on this laptop keeps the last 10 backups too", async () => {
+  drive.folder = null;
+  mkdirSync(places.laptopFolder);
+  const days = Array.from({ length: 10 }, (_, index) => `list 2026-12-${String(index + 8).padStart(2, "0")}.sqlite`);
+  for (const name of days) writeFileSync(join(places.laptopFolder, name), "");
+  await useMyList();
+  expect(copiesIn(places.laptopFolder)).toEqual([...days.slice(1), "list 2026-12-18.sqlite"]);
 });
 
 // Covers CON-7
@@ -179,6 +189,52 @@ test("DATA-9: Restore a backup", async () => {
   expect(undoBar("Undo").disabled).toBe(true);
   expect(titlesIn(replaced)).toEqual(["B", "C", "A"]);
 }, 10_000);
+
+/** Runs the restore command as I would, and types a number when it asks. */
+function runRestore(typed: string, databaseFile: string, port: number) {
+  const env = {
+    ...process.env, MOVIES_AND_BOOKS_DATABASE: databaseFile, MOVIES_AND_BOOKS_GOOGLE_DRIVE: drive.folder!,
+    MOVIES_AND_BOOKS_PORT: String(port),
+  };
+  const command = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/server/restore-command.ts"], { env });
+  let shown = "";
+  let hasTyped = false;
+  command.stderr.on("data", (text) => (shown += text));
+  command.stdout.on("data", (text) => {
+    shown += text;
+    if (hasTyped || !shown.includes("Which one?")) return;
+    hasTyped = true;
+    command.stdin.end(`${typed}\n`);
+  });
+  return new Promise<string>((done) => command.once("close", () => done(shown)));
+}
+
+// Covers CON-8
+test("the restore command shows the backups in both places, and restores the one I pick", async () => {
+  const googleDrive = drive.folder;
+  drive.folder = null;
+  clock.now = new Date("2026-12-16T12:00:00Z");
+  given({ title: "A" });
+  await useMyList();
+  drive.folder = googleDrive;
+  clock.now = new Date("2026-12-17T12:00:00Z");
+  given({ title: "B" });
+  await useMyList();
+  given({ title: "C" });
+  const { databaseFile } = places;
+  const port = Number(new URL(app.url).port);
+  await app.stop();
+  try {
+    expect(await runRestore("3", databaseFile, port)).toContain("There's no number 3. Nothing was changed.");
+    expect(titlesIn(databaseFile)).toEqual(["A", "B", "C"]);
+    const shown = await runRestore("2", databaseFile, port);
+    expect(shown).toMatch(/1\. Thursday,? 17 December 2026 \(Google Drive\)\n +2\. Wednesday,? 16 December 2026 \(this laptop\)/);
+    expect(shown).toContain("Done: the backup is in place.");
+    expect(titlesIn(databaseFile)).toEqual(["A"]);
+  } finally {
+    await app.start();
+  }
+}, 20_000);
 
 // Covers CON-8
 test("a tab from before a restore can't change the restored list", async () => {
@@ -305,6 +361,14 @@ test("DATA-11: Other websites can't change my list", async () => {
   expect(await send({ "sec-fetch-site": "same-site", "sec-fetch-mode": "cors" }, "POST", "/api/items", body)).toBe(403);
   // A website that points its own name at this laptop.
   expect(await send({ host: "example.com:5377" }, "GET", "/api/lists")).toBe(403);
+  // Nor in the way that Claude does.
+  const { id, version } = await read("Heat");
+  for (const headers of [
+    { origin: "https://example.com" }, { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" }, { host: "example.com:5377" },
+  ] as Record<string, string>[]) {
+    expect(await send(headers, "POST", "/api/claude/see_list", { list: TO_WATCH_READ })).toBe(403);
+    expect(await send(headers, "POST", "/api/claude/delete_item", { id, version })).toBe(403);
+  }
   await openTab();
   expect(titles(TO_WATCH_READ)).toEqual(["Heat"]);
 

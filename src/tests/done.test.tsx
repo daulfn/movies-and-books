@@ -49,7 +49,7 @@ test("DONE-3: Move back to To watch / read", async () => {
 });
 
 // Covers REQ-DONE-3, CON-10
-test.each(["0", "6"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rating) => {
+test.each(["0", "6", "4.5"])("DONE-4: Rating outside 1–5 is refused (%s)", async (rating) => {
   given({ title: "A", recommender: "Anna" });
   await openTab();
   const fields = await mark("A");

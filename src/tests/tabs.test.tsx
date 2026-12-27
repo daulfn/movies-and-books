@@ -185,6 +185,36 @@ test.each([
   expect(card("Heat", DONE)).toContain("5");
 });
 
+// Covers REQ-EDIT-6
+test("an item isn't moved back again when it was already moved back and moved up elsewhere", async () => {
+  givenItems("A");
+  givenDone(given({ title: "Heat", recommender: "Anna" }));
+  const tab1 = await openTab({ behind: true });
+  await openTab();
+  await click("Heat", "Move back to To watch / read", DONE);
+  await expectTitles(TO_WATCH_READ, ["A", "Heat"]);
+  await click("Heat", "Move to top");
+  await settled();
+  switchTo(tab1);
+  await click("Heat", "Move back to To watch / read", DONE);
+  await expectMessage("Heat was changed elsewhere. Here's the latest.");
+  expect(titles(TO_WATCH_READ)).toEqual(["Heat", "A"]);
+});
+
+// Covers REQ-EDIT-6
+test.each(["Move to top", "Delete", "Mark as watched"])("%s isn't made when the item was moved elsewhere", async (button) => {
+  givenItems("A", "B", "Heat");
+  const tab1 = await openTab({ behind: true });
+  await openTab();
+  await drag("Heat", "B");
+  await settled();
+  switchTo(tab1);
+  await click("Heat", button);
+  await expectMessage("Heat was changed elsewhere. Here's the latest.");
+  expect(titles(TO_WATCH_READ)).toEqual(["A", "Heat", "B"]);
+  expect(titles(DONE)).toEqual([]);
+});
+
 // Covers REQ-DONE-3, REQ-EDIT-6
 test("a date I pick right after marking done doesn't replace one Claude just saved", async () => {
   givenItems("Heat");

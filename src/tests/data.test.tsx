@@ -8,7 +8,7 @@ import { startApp } from "../server/app.ts";
 import { defaultBackupPlaces } from "../server/backups.ts";
 import { defaultDatabaseFile, isDiskFull, openDatabase } from "../server/database.ts";
 import {
-  add, app, closeTab, edit, expectMessage, expectTitles, given, openTab, places, settled, tmdb, TO_WATCH_READ,
+  add, app, card, closeTab, edit, expectMessage, expectTitles, given, openTab, places, settled, tmdb, TO_WATCH_READ,
 } from "./harness.tsx";
 
 const projectFolder = resolve(import.meta.dirname, "../..");
@@ -91,6 +91,7 @@ test("DATA-7: Disk full", async () => {
   await app.restart();
   await openTab();
   await expectTitles(TO_WATCH_READ, ["Heat"]);
+  expect(card("Heat")).toContain("Old");
   expect(given({ title: "Dune" })).toBeGreaterThan(0);
 });
 
