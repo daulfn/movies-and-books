@@ -345,12 +345,11 @@ test("TITLE-35: Only one match, with the same title", async () => {
 
 // Covers REQ-TITLE-3
 test("TITLE-36: Only one match, with a different title", async () => {
-  // The pretend TMDB finds it by its other title. TITLE-26 has a typo the app finds by itself.
-  tmdb.entries = [{ id: 872585, title: "Oppenheimer", originalTitle: "Opennheimer", year: 2023 }];
+  tmdb.entries = [OPPENHEIMER];
   await openTab();
-  await addMovie("Opennheimer");
+  await addMovie("Oppenhiemer");
   await expectMatches("Oppenheimer (2023)");
-  expect(card("Opennheimer")).toContain("pick a match");
+  expect(card("Oppenhiemer")).toContain("pick a match");
 });
 
 // Covers REQ-TITLE-3, REQ-TITLE-14

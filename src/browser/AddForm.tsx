@@ -7,7 +7,6 @@ import { IconButton } from "./IconButton.tsx";
 const EMPTY = { title: "", type: "Movie" as Type, year: "", genre: "", recommender: "", link: "", notes: "" };
 
 interface Props {
-  isOpen: boolean;
   onClose(): void;
   /** The plus that opens this form. */
   opener: RefObject<HTMLButtonElement | null>;
@@ -18,8 +17,8 @@ interface Props {
 /** Keeps the cursor where it is, so leaving the year field doesn't ask its question first. */
 export const keepCursor = (event: MouseEvent) => event.preventDefault();
 
-/** While it's closed, it keeps what I typed. */
-export function AddForm({ isOpen, onClose, opener, add, askFutureYear }: Props) {
+/** Only there while it's open, so each time it opens it's empty. */
+export function AddForm({ onClose, opener, add, askFutureYear }: Props) {
   const [fields, setFields] = useState(EMPTY);
   const [confirmedYear, setConfirmedYear] = useState<string | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -64,21 +63,15 @@ export function AddForm({ isOpen, onClose, opener, add, askFutureYear }: Props) 
     event.preventDefault();
     void once(async () => {
       if (fields.title.trim() && !(await isYearFine())) return;
-      const onAdded = () => {
-        setFields(EMPTY);
-        setConfirmedYear(null);
-        onClose();
-      };
       // After the questions, unless I've gone on to something else meanwhile.
       const onAnswered = () => setTimeout(() => {
         if (document.activeElement === document.body) focus();
       });
-      await add(fields, ["future year"], onAdded, onAnswered);
+      await add(fields, ["future year"], onClose, onAnswered);
       setTimeout(focus);
     });
   }
 
-  if (!isOpen) return null;
   return (
     <section
       aria-label="Add an item"

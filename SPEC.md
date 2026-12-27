@@ -127,7 +127,7 @@ I often don't know a movie's exact title (a missing "The", a misspelling), and d
 
 - `REQ-EDIT-1` I can edit any field of any item that I fill in (3.1). Date added and where to watch are filled in by the app, so I can't edit them.
 - `REQ-EDIT-2` I can delete an item. It is deleted at once, with no confirmation, and the app shows "Deleted C · Undo" until my next change or for 10 seconds, whichever comes first. Its Undo is the same as the Undo button.
-- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add. If I close the tab while typing in an existing item's field, my text is saved. If I close it before answering a question about a change to an existing item (a duplicate, or a year in the future), the change isn't made.
+- `REQ-EDIT-3` Every edit saves automatically, like Google Docs. There is no Save or Cancel button. Adding a new item is the one exception: I fill in the fields and click Add. If I close the Add form without clicking Add (with X, Esc or the plus), nothing is added, and the form is empty when I open it again. Clicking outside the form doesn't close it. If I close the tab while typing in an existing item's field, my text is saved. If I close it before answering a question about a change to an existing item (a duplicate, or a year in the future), the change isn't made.
 - `REQ-EDIT-4` A title can't be blank. If I clear an item's title and leave the field, the app puts the old title back and says a title is needed.
 - `REQ-EDIT-5` I can undo my changes one at a time, newest first, with the Undo button or Cmd+Z (Ctrl+Z on Windows or Linux). Undo restores exactly the previous state, including an item's position. If other items have moved since, undoing a move puts the item just below the item that was above it before (or at the top). If that item is no longer on the list, it goes just below the nearest item above it that still is (or at the top). Undo never asks about duplicates: if undoing brings back an item with the same title as another one, both stay. It remembers my last 100 changes. Undo history is cleared when I close the tab; after that, changes are permanent. If the app is open in two tabs, each tab has its own undo history and undoes only the changes made in that tab. Every change can be undone: adding, editing, deleting, reordering, marking done and moving back. While I'm typing in a field, the browser's own undo works on the text; when I leave the field, the edit counts as one change. Undo is separate for the browser and Claude, to avoid confusion: the Undo button and Cmd+Z undo only changes I made in the browser, and Claude undoes only its own changes, within the same conversation (3.8). Undo says what it undid. I can redo an undone change with the Redo button or Cmd+Shift+Z (Ctrl+Shift+Z on Windows or Linux). Making a new change after an undo clears what could be redone, and redo history is also cleared when I close the tab.
 - `REQ-EDIT-6` Any change, made in another tab or through Claude, shows up in every open tab within 5 seconds, without reloading. Changes are checked **field by field**: if something else changes a different field of the same item (e.g. Claude changes the genre while I type the note), both changes are saved. If something else changes **the same field** I'm typing in:
@@ -280,6 +280,12 @@ These become the tests. How to read them:
 - **When** I add "Heat" and close the box of matches without choosing
 - **Then** the app says "Heat" is already on To watch / read, and asks if I still want to add it
 - **And** when I answer No, nothing is added
+
+**ADD-18: Closing the Add form without adding** *(slice 1a)* · covers `REQ-EDIT-3`
+
+- **Given** I typed "Crucible" as the title in the Add form
+- **When** I click X, and then open the form again
+- **Then** the form is empty, and "Crucible" isn't on my list
 
 ### TITLE: title check (3.2)
 
@@ -512,8 +518,8 @@ These become the tests. How to read them:
 
 **TITLE-36: Only one match, with a different title** *(slice 2)* · covers `REQ-TITLE-3`
 
-- **Given** TMDB's only match for "Opennheimer" is "Oppenheimer (2023)"
-- **When** I add "Opennheimer"
+- **Given** the only match the app finds for "Oppenhiemer" is "Oppenheimer (2023)"
+- **When** I add "Oppenhiemer"
 - **Then** the app shows the match and asks me to pick it
 
 **TITLE-37: The year I typed shows which match it is** *(slice 2)* · covers `REQ-TITLE-3`, `REQ-TITLE-14`

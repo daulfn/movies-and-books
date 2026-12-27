@@ -248,7 +248,7 @@ export function App({ api, checkEvery = CHECK_EVERY, page = document }: Props) {
         </header>
         {lists && (
           <main>
-            <AddForm isOpen={isAdding} onClose={closeAddForm} opener={addNew} add={add} askFutureYear={changes.askFutureYear} />
+            {isAdding && <AddForm onClose={closeAddForm} opener={addNew} add={add} askFutureYear={changes.askFutureYear} />}
             {typing.unsaved
               .filter(({ itemId }) => !onScreen.has(itemId))
               .map((unsaved) => (
