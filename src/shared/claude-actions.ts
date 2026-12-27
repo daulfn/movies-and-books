@@ -41,7 +41,7 @@ const isYearFromUser = {
 };
 const confirmed = {
   type: "array",
-  items: { type: "string", enum: ["duplicate", "future year"] },
+  items: { type: "string", enum: ["duplicate", "future year", "year not in TMDB"] },
   description: "Only when \"how\" says so, after the user said yes to that question.",
 };
 const WHEN = "An exact day as YYYY-MM-DD, also for e.g. \"yesterday\". If it's rough, the user's own words, e.g. \"in May\".";
@@ -85,7 +85,7 @@ export const CLAUDE_ACTIONS = {
   edit_item: {
     title: "Edit an item",
     description:
-      "Changes one field of an item to a new value, which replaces all of the old one. An empty value clears it. Changing a movie's title, or an item's type to Movie, checks the title in TMDB, as in add_item. Date added and where to watch can't be edited.",
+      "Changes one field of an item to a new value, which replaces all of the old one. An empty value clears it. Changing a movie's title, or an item's type to Movie, checks the title in TMDB, as in add_item. Changing a movie's year can mean another movie with the same title, so that's checked in TMDB too. Date added and where to watch can't be edited.",
     properties: {
       id, version,
       field: {

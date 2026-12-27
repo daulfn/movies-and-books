@@ -68,6 +68,28 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
     return send(request, [...confirmed, outcome.about]);
   }
 
+  /** Another year can mean another movie, so I may have to pick one, or say I'm sure (REQ-TITLE-19). */
+  async function changeYear(item: Item, value: string, version: number) {
+    const confirmed: ConfirmableQuestion[] = [];
+    let match: Picked | undefined;
+    for (;;) {
+      const outcome = await api.changeYear(item.id, value, version, confirmed, match);
+      if (outcome.result === "matches") {
+        const { matches, isGuess } = outcome;
+        const picked = await ask<MatchesQuestion>({ kind: "matches", title: item.title, matches, isGuess });
+        if (picked === "closed") return null;
+        match = picked;
+      } else if (outcome.result === "question") {
+        if (!(await askYesNo(outcome.question))) return null;
+        confirmed.push(outcome.about);
+      } else if (outcome.result === "year question") {
+        throw new Error("Only picking a match asks this.");
+      } else {
+        return outcome;
+      }
+    }
+  }
+
   function changedElsewhere(about: string, title: string): Result {
     say(about, [`${title} was changed elsewhere. Here's the latest.`]);
     return "changed elsewhere";
@@ -249,7 +271,9 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       const about = `${item.id} ${field}`;
       let latest = version;
       const result = await change(about, async () => {
-        const outcome = await send((answers) => api.edit(item.id, field, value, version, answers));
+        const outcome = field === "year"
+          ? await changeYear(item, value, version)
+          : await send((answers) => api.edit(item.id, field, value, version, answers));
         if (!outcome) return "not made";
         show(outcome.lists);
         if (outcome.result === "changed elsewhere") {
@@ -264,7 +288,7 @@ export function createChanges({ api, ask, say, show, showMeanwhile, goTo }: Scre
       return { result, version: latest };
     },
 
-    /** From "pick a match" or "suggested by Claude": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
+    /** From "pick a match" or "Not this year?": searches TMDB again, so the matches are up to date (REQ-TITLE-7). */
     pickMatch: (item: Item) =>
       change(TITLE_CHECK, async () => {
         const { duplicateQuestion } = await checkTitle(item.id, true);

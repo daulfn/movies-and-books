@@ -325,7 +325,7 @@ test("CHAT-26: Claude suggests the year", async () => {
 
   await openTab();
   expect(card("Oppenheimer")).toContain("2023 (suggested by Claude)");
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   // Another one: the year Claude suggested isn't mine, so nothing is asked about it.
   await pick("Oppenheimer (1980, TV show)");
   await waitFor(() => expect(card("Oppenheimer")).toContain("1980 · Drama (from TMDB)"));
@@ -339,7 +339,7 @@ test("picking the same match makes the year TMDB's, and undo and redo bring back
   await claude("add_item", { title: "Oppenheimer", year: "2023" });
   await openTab();
   const suggested = () => waitFor(() => expect(card("Oppenheimer")).toContain("2023 (suggested by Claude)"));
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   await pick("Oppenheimer (2023)");
   const fromTmdb = () => waitFor(() => expect(card("Oppenheimer")).toContain("2023 · Drama, History (from TMDB)"));
   await fromTmdb();
@@ -357,8 +357,9 @@ test("picking the same match makes the year TMDB's, and undo and redo bring back
   await clickUndoBar("Undo");
   await suggested();
   // A year I type is mine, and undoing that gives Claude's back.
-  await edit("Oppenheimer", "Year", "2024");
-  await waitFor(() => expect(card("Oppenheimer")).toContain("2024 (added by me)"));
+  await edit("Oppenheimer", "Year", "1980");
+  await waitFor(() => expect(card("Oppenheimer")).toContain("1980 (added by me)"));
+  expect(card("Oppenheimer")).not.toContain("Not this year?");
   await clickUndoBar("Undo");
   await suggested();
 });
@@ -368,7 +369,7 @@ test("looking at the matches again changes nothing until I pick one", async () =
   tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
   await claude("add_item", { title: "Oppenheimer", year: "2023" });
   await openTab();
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   await expectMatches("Oppenheimer (1980, TV show)", "Oppenheimer (2023)", "Oppenheimer: The Real Story (2023)");
   expect(card("Oppenheimer")).not.toContain("pick a match");
   await user.keyboard("{Escape}");
@@ -379,11 +380,11 @@ test("looking at the matches again changes nothing until I pick one", async () =
   };
   unchanged();
   tmdb.entries = [];
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   await expectMessage("“Oppenheimer” isn't in TMDB. It keeps its match.");
   unchanged();
   tmdb.state = "unreachable";
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   await expectMessage("Couldn't check “Oppenheimer”: TMDB can't be reached. Try again later.");
   unchanged();
 });
@@ -414,8 +415,8 @@ test("a year is only mine if Claude says it came from me", async () => {
   await claude("add_item", { title: "Piranesi", type: "Book", year: "2020" });
   await openTab();
   expect(card("Piranesi")).toContain("2020 (suggested by Claude)");
-  expect(within(row("Piranesi")).queryByRole("button", { name: "suggested by Claude" })).toBeNull();
-  expect(within(row("Home film")).getByRole("button", { name: "suggested by Claude" })).toBeTruthy();
+  expect(within(row("Piranesi")).queryByRole("button", { name: "Not this year?" })).toBeNull();
+  expect(within(row("Home film")).getByRole("button", { name: "Not this year?" })).toBeTruthy();
 });
 
 // Covers REQ-TITLE-3, REQ-TITLE-14, REQ-TITLE-15
@@ -423,6 +424,11 @@ test("if the year Claude suggested isn't TMDB's, I pick, and TMDB's year replace
   tmdb.entries = [HEAT, HEAT_1986];
   const added = await claude("add_item", { title: "Heat", year: "1996" });
   expect(questions(added.ask)).toEqual(["Which one do you mean?"]);
+  // "pick a match" shows the same matches, so there's no second button.
+  await openTab();
+  expect(card("Heat")).toContain("1996 (suggested by Claude)");
+  expect(card("Heat")).toContain("pick a match");
+  expect(card("Heat")).not.toContain("Not this year?");
   const picked = await claude("pick_match", { ...added.item, match: "movie/949", partOf: added.change });
   expect(picked.ask).toBeUndefined();
   expect(picked.item).toMatchObject({ year: "1995", yearFrom: "from TMDB" });
@@ -449,13 +455,63 @@ test("the year Claude suggested stays when I correct the title, or if TMDB has n
   expect(picked.item).toMatchObject({ year: "2019", yearFrom: "suggested by Claude" });
 });
 
+// Covers REQ-TITLE-19
+test("TITLE-38: I delete the year", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS, OPPENHEIMER];
+  await claude("add_item", { title: "Oppenheimer", year: "2023" });
+  await openTab();
+  const field = await edit("Oppenheimer", "Year", "");
+  await expectMatches("Oppenheimer (1980, TV show)", "Oppenheimer (2023)", "Oppenheimer: The Real Story (2023)");
+  await user.keyboard("{Escape}");
+  await settled();
+  expect(card("Oppenheimer")).toContain("2023 (suggested by Claude)");
+  expect(field.value).toBe("2023");
+
+  await edit("Oppenheimer", "Year", "");
+  await pick("Oppenheimer (1980, TV show)");
+  await waitFor(() => expect(card("Oppenheimer")).toContain("1980 · Drama (from TMDB)"));
+  await clickUndoBar("Undo");
+  expect(card("Oppenheimer")).toContain("2023 (suggested by Claude)");
+  expect(card("Oppenheimer")).toContain("Drama, History (from TMDB)");
+});
+
+// Covers REQ-TITLE-19, REQ-CHAT-7
+test("changing a movie's year through Claude checks it in TMDB too", async () => {
+  tmdb.entries = [...OTHER_OPPENHEIMERS];
+  await givenMatched(OPPENHEIMER);
+  const wrong = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "1996", isYearFromUser: true });
+  expect(wrong.saved).toBe(false);
+  expect(questions(wrong.ask)).toEqual(["TMDB has no “Oppenheimer” from 1996. Are you sure?"]);
+  expect(wrong.item).toMatchObject({ year: "2023", yearFrom: "from TMDB" });
+  const sure = await claudeChanges("edit_item", "Oppenheimer", {
+    field: "year", value: "1996", isYearFromUser: true, confirmed: ["year not in TMDB"],
+  });
+  expect(sure).toMatchObject({ saved: true, item: { year: "1996", yearFrom: "added by me", label: "can't find in TMDB" } });
+  expect(sure.item).not.toHaveProperty("genre");
+  await claude("undo", { change: sure.change });
+
+  const right = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "1980" });
+  expect(right).toMatchObject({ saved: true, tell: [SUGGESTED("1980")], item: { year: "1980", yearFrom: "suggested by Claude", genre: "Drama" } });
+
+  // Deleting it asks which one, and TMDB's year then replaces mine.
+  await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "1980", isYearFromUser: true });
+  const deleted = await claudeChanges("edit_item", "Oppenheimer", { field: "year", value: "" });
+  expect(deleted.saved).toBe(false);
+  expect(questions(deleted.ask)).toEqual(["Which one do you mean?"]);
+  expect(deleted.ask![0]!.how).toContain("replaceYear: true");
+  expect(deleted.matches).toHaveLength(3);
+  // Even if it's the same one, because I deleted my year.
+  const picked = await claudeChanges("pick_match", "Oppenheimer", { match: "tv/5834", replaceYear: true });
+  expect(picked.item).toMatchObject({ year: "1980", yearFrom: "from TMDB" });
+});
+
 // Covers REQ-ADD-2, REQ-TITLE-14
 test("picking the same match again doesn't ask about a duplicate I already said yes to", async () => {
   tmdb.entries = [OPPENHEIMER];
   await givenMatched(OPPENHEIMER, {}, DONE);
   await claude("add_item", { title: "Oppenheimer", year: "2023" });
   await openTab();
-  await click("Oppenheimer", "suggested by Claude");
+  await click("Oppenheimer", "Not this year?");
   await pick("Oppenheimer (2023)");
   await waitFor(() => expect(card("Oppenheimer")).toContain("2023 · Drama, History (from TMDB)"));
   await settled();

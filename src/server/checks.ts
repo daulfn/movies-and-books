@@ -1,7 +1,9 @@
-import type { CheckOutcome, Found, LookUpOutcome, MatchId, Outcome } from "../shared/types.ts";
-import type { Checking, From, MyList, PickAnswers } from "./my-list.ts";
+import type {
+  CheckOutcome, ConfirmableQuestion, Found, LookUpOutcome, MatchId, Outcome, YearOutcome,
+} from "../shared/types.ts";
+import type { Checking, From, GivenYear, MyList, PickAnswers } from "./my-list.ts";
 import type { Posters } from "./posters.ts";
-import { findMatches } from "./second-try.ts";
+import { findMatches, isSameTitle } from "./second-try.ts";
 import { type Details, Stopped, type Tmdb, Unreachable } from "./tmdb.ts";
 
 const KEY_WARNING = "The TMDB key is missing or doesn't work. Save it again with: npm run save-tmdb-key";
@@ -11,6 +13,9 @@ const MOST_MONTHS = 6;
 const PICK_KEPT_FOR = 5 * 60_000;
 
 type Answer = { matches: Found[]; isGuess: boolean } | "none" | "unreachable" | "too late";
+
+const notChecked = (title: string) =>
+  `Couldn't check “${title}”: TMDB can't be reached. I saved it anyway, and I'll check it again the next time you use your list.`;
 
 /**
  * Everything that needs both my list and TMDB. What's waiting to be checked
@@ -27,6 +32,8 @@ export class Checks {
   readonly #underway = new Map<number, { checking: Checking; answer: Promise<Answer> }>();
   #automatic: Promise<void> | null = null;
   #gettingPosters: Promise<void> | null = null;
+  /** The movies whose new year is being looked up. */
+  readonly #newYears = new Set<{ title: string }>();
   #lastPick: { match: MatchId; details: Details; at: number } | null = null;
 
   constructor(myList: MyList, tmdb: Tmdb, posters: Posters, now: () => Date = () => new Date()) {
@@ -38,8 +45,8 @@ export class Checks {
 
   /** The title I'm waiting for while TMDB says there are too many searches. */
   get stillChecking(): string | null {
-    const [first] = this.#underway.values();
-    return this.#tmdb.isBusy && first ? first.checking.title : null;
+    const [first] = [...[...this.#underway.values()].map(({ checking }) => checking), ...this.#newYears];
+    return this.#tmdb.isBusy && first ? first.title : null;
   }
 
   /** Starts checking a movie I just added or changed, even if the tab closes before asking for the answer. */
@@ -72,16 +79,76 @@ export class Checks {
       : `Just so you know, “${title}” isn't in TMDB. ${isPicking ? "" : "I saved it anyway. "}If you change the title, I'll check it again.`;
     const message = answer === "none"
       ? notFound
-      : `Couldn't check “${title}”: TMDB can't be reached. ${
-        isPicking ? "Try again later." : "I saved it anyway, and I'll check it again the next time you use your list."}`;
+      : isPicking ? `Couldn't check “${title}”: TMDB can't be reached. Try again later.` : notChecked(title);
     return { result: answer, message, duplicateQuestion: this.#myList.duplicateQuestionAfterCheck(id, partOf, from), lists };
   }
 
-  async pick(id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf?: number): Promise<Outcome> {
+  /**
+   * Changes the year of an item. For a movie, another year can mean another
+   * movie, so TMDB is asked first, and nothing is saved until I've answered
+   * what there is to ask (REQ-TITLE-19). `picked`: the match I picked when asked.
+   */
+  async changeYear(
+    id: number, year: GivenYear, confirmed: ConfirmableQuestion[], from: From, picked?: MatchId | null,
+  ): Promise<YearOutcome> {
+    const item = this.#myList.item(id);
+    const save = (alsoConfirmed: ConfirmableQuestion[] = [], unmatched?: "can't find in TMDB" | "not verified, TMDB unreachable") =>
+      this.#myList.edit(id, "year", year.text, [...confirmed, ...alsoConfirmed], from, undefined, {
+        isYearSuggested: year.isSuggested, unmatched,
+      });
+    if (item?.type !== "Movie" || year.text === item.year) return save();
+    const { title, tmdb: { label, match } } = item;
+    const isMatched = match !== null && label === null;
+    const typed = year.text.trim();
+    // It's the same movie, and TMDB agrees now.
+    if (isMatched && typed && typed === item.tmdb.year) return save(["future year"]);
+
+    /** What TMDB answered only counts while it's still the same movie. */
+    const isSameMovie = () => {
+      const now = this.#myList.item(id);
+      return now?.type === "Movie" && now.title === title && now.tmdb.match?.id === match?.id;
+    };
+    const changedElsewhere = (): Outcome => ({ result: "changed elsewhere", itemId: id, lists: this.#myList.lists() });
+    const pick = async (one: MatchId | null, isSure: boolean) => {
+      const outcome = await this.pick(id, one, { confirmed, isSure, year }, from, undefined, isSameMovie);
+      return outcome ?? changedElsewhere();
+    };
+    if (picked !== undefined) return pick(picked, false);
+
+    const waiting = { title };
+    this.#newYears.add(waiting);
+    const answer = await (typed ? this.#searchInYear(title, typed) : this.#search(title, false))
+      .finally(() => this.#newYears.delete(waiting));
+    if (!isSameMovie()) return changedElsewhere();
+    if (answer === "unreachable") {
+      // I still have to pick one, whatever its year is.
+      if (label === "pick a match") return save();
+      const outcome = save([], "not verified, TMDB unreachable");
+      if (outcome.result === "saved") outcome.messages.push(notChecked(title));
+      return outcome;
+    }
+    const { matches, isGuess } = answer === "none" ? { matches: [], isGuess: false } : answer;
+    const [only] = matches;
+    if (only && matches.length === 1 && isSameTitle(only.title, title)) return pick(only, true);
+    if (only) return { result: "matches", matches, isGuess, lists: this.#myList.lists() };
+    if (!isMatched || !typed) return save();
+    if (!confirmed.includes("year not in TMDB")) {
+      const question = `TMDB has no “${title}” from ${typed}. Are you sure?`;
+      return { result: "question", about: "year not in TMDB", question, lists: this.#myList.lists() };
+    }
+    return save(["future year"], "can't find in TMDB");
+  }
+
+  pick(id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf?: number): Promise<Outcome>;
+  /** `isStill`: whether it's still wanted, after asking TMDB. If it isn't, nothing is saved. */
+  pick(
+    id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf: number | undefined, isStill: () => boolean,
+  ): Promise<Outcome | null>;
+  async pick(id: number, match: MatchId | null, answers: PickAnswers, from: From, partOf?: number, isStill = () => true): Promise<Outcome | null> {
     if (!match) return this.#myList.pick(id, null, answers, from, partOf);
     try {
       const details = await this.#detailsOfPick(match);
-      return this.#myList.pick(id, { match, details }, answers, from, partOf);
+      return isStill() ? this.#myList.pick(id, { match, details }, answers, from, partOf) : null;
     } catch (error) {
       const message = this.#whyNot(error);
       return { result: "refused", messages: [`Couldn't save the match: ${message}`], lists: this.#myList.lists() };
@@ -146,9 +213,25 @@ export class Checks {
     return answer;
   }
 
-  async #search(title: string, fresh: boolean): Promise<Exclude<Answer, "too late">> {
+  #search(title: string, fresh: boolean) {
+    return this.#find(() => findMatches(title, (part) => this.#tmdb.search(part, fresh)));
+  }
+
+  /** Only the ones with the same title, from exactly that year. */
+  #searchInYear(title: string, year: string) {
+    return this.#find(async () => {
+      const isIt = (one: Found) => one.year === year && isSameTitle(one.title, title);
+      // TMDB knows no other years.
+      const found = /^[1-9]\d{3}$/.test(year) ? await this.#tmdb.searchInYear(title, year) : [];
+      const matches = found.filter(isIt);
+      // Before the app says there's none, it looks at what I'd see when picking a match too.
+      return { matches: matches.length > 0 ? matches : (await this.#tmdb.search(title)).filter(isIt), isGuess: false };
+    });
+  }
+
+  async #find(search: () => Promise<{ matches: Found[]; isGuess: boolean }>): Promise<Exclude<Answer, "too late">> {
     try {
-      const found = await findMatches(title, (part) => this.#tmdb.search(part, fresh));
+      const found = await search();
       this.warning = null;
       return found.matches.length > 0 ? found : "none";
     } catch (error) {

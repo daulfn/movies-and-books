@@ -1,7 +1,7 @@
 import { cutToLimit } from "../shared/rules.ts";
 import type {
   CheckOutcome, ConfirmableQuestion, EditableField, Lists, LookUpOutcome, MatchId, NewItem, Outcome, Place,
-  UndoOutcome, Updates,
+  UndoOutcome, Updates, YearOutcome,
 } from "../shared/types.ts";
 import { createHistory } from "./history.ts";
 
@@ -125,6 +125,17 @@ export function createApi({
     },
 
     // What needs TMDB can take a while, so my other changes don't wait for it.
+
+    /** `match`: what I picked when asked, or null for none of them. It goes after the changes I made before it. */
+    async changeYear(
+      id: number, value: string, version: number, confirmed: ConfirmableQuestion[], match?: MatchId | null,
+    ): Promise<YearOutcome> {
+      await last;
+      const picked = match && { kind: match.kind, id: match.id };
+      const outcome = await request<YearOutcome>("PATCH", `items/${id}`, { field: "year", value, version, confirmed, match: picked });
+      if (outcome.result === "saved") keep(outcome.change);
+      return outcome;
+    },
 
     /** `partOf`: the number of the change that needs this check. `isFresh`: ask TMDB even if it was just asked. */
     check: (id: number, isFresh: boolean, partOf?: number) =>

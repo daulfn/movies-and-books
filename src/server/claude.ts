@@ -248,7 +248,7 @@ export class ClaudeActions {
       const isYearKnown = this.#myList.item(id)?.tmdb.year === year;
       if (isYearKnown && ask.length > 0) {
         // TMDB has the year I was asked about, so there's nothing to be sure of.
-        this.#myList.edit(id, "year", year, ["future year"], from, whole?.id, item.isYearSuggested);
+        this.#myList.edit(id, "year", year, ["future year"], from, whole?.id, { isYearSuggested: item.isYearSuggested });
       }
       return this.#finish(
         { ...picked, messages: isYearKnown ? [...messages, ...suggested] : tell }, id, change,
@@ -276,7 +276,16 @@ export class ClaudeActions {
       : this.#newChange(request);
 
     const isYearSuggested = field === "year" && value.trim() !== "" && request.isYearFromUser !== true;
-    const outcome = this.#myList.edit(id, field, value, answers, from, whole?.id, isYearSuggested);
+    const outcome = field === "year" && !whole
+      ? await this.#checks.changeYear(id, { text: value, isSuggested: isYearSuggested }, answers, from)
+      : this.#myList.edit(id, field, value, answers, from, whole?.id, { isYearSuggested });
+    if (outcome.result === "matches") {
+      return this.#withItem(id, {
+        saved: false,
+        ask: [{ question: WHICH_ONE, how: "Show all the matches with it. Then use pick_match with replaceYear: true. If the user picks none, do nothing." }],
+        ...seeMatches(outcome),
+      });
+    }
     // Not if nothing changed, because it can still be mine then.
     if (isYearSuggested && outcome.result === "saved" && outcome.change !== null) {
       outcome.messages.push(suggestedYear(value.trim()));
@@ -475,8 +484,10 @@ function askAboutAdding({ yearQuestion, duplicateQuestion }: Pick<Saved, "yearQu
   return ask;
 }
 
+const WHICH_ONE = "Which one do you mean?";
+
 const askWhich = (change?: number): Ask => ({
-  question: "Which one do you mean?",
+  question: WHICH_ONE,
   how: `Show all the matches with it. Then use pick_match${change === undefined ? "" : ` with partOf: ${change}`}.`,
 });
 

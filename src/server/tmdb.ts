@@ -88,13 +88,31 @@ export class Tmdb {
   }
 
   /** Movies and TV shows that match, best first. `fresh`: ask TMDB even if it was just asked. */
-  async search(title: string, fresh = false): Promise<Found[]> {
-    const kept = this.#searches.get(title);
+  search(title: string, fresh = false): Promise<Found[]> {
+    return this.#search("search/multi", { query: title }, fresh, asFound);
+  }
+
+  /** The same, only from one year. A common title has far more matches than `search` gives. */
+  async searchInYear(title: string, year: string): Promise<Found[]> {
+    const movies = await this.#search(
+      "search/movie", { query: title, primary_release_year: year }, false, (one) => asFound({ ...one, media_type: "movie" }),
+    );
+    const shows = await this.#search(
+      "search/tv", { query: title, first_air_date_year: year }, false, (one) => asFound({ ...one, media_type: "tv" }),
+    );
+    return [...movies, ...shows];
+  }
+
+  async #search(
+    path: string, params: Record<string, string>, fresh: boolean, read: (answer: Json) => Found[],
+  ): Promise<Found[]> {
+    const about = JSON.stringify([path, params]);
+    const kept = this.#searches.get(about);
     if (kept && !fresh && performance.now() - kept.at < SEARCHES_KEPT_FOR) return kept.found;
-    const answer = await this.#ask("search/multi", { query: title, include_adult: "true", language: "en-US" });
-    const found = list(answer.results).flatMap(asFound);
-    this.#searches.delete(title);
-    this.#searches.set(title, { found, at: performance.now() });
+    const answer = await this.#ask(path, { ...params, include_adult: "true", language: "en-US" });
+    const found = list(answer.results).flatMap(read);
+    this.#searches.delete(about);
+    this.#searches.set(about, { found, at: performance.now() });
     if (this.#searches.size > SEARCHES_KEPT) this.#searches.delete(this.#searches.keys().next().value!);
     return found;
   }

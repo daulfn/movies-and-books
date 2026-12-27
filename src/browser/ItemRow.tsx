@@ -103,18 +103,12 @@ export function ItemRow({
           <span>{year.text} · {genre.text} ({year.from})</span>
         ) : (
           <>
-            {year.text && (
-              <span>
-                {year.text} (
-                {year.from === "suggested by Claude" && item.type === "Movie" ? (
-                  <button type="button" className="suggested" title="Pick another match" onClick={() => void changes.pickMatch(item)}>
-                    {year.from}
-                  </button>
-                ) : (
-                  year.from
-                )}
-                )
-              </span>
+            {year.text && <span>{year.text} ({year.from})</span>}
+            {/* "pick a match" shows the same matches. */}
+            {year.from === "suggested by Claude" && item.type === "Movie" && label !== "pick a match" && (
+              <button type="button" className="label" onClick={() => void changes.pickMatch(item)}>
+                Not this year?
+              </button>
             )}
             {genre.text && <span>{genre.text} ({genre.from})</span>}
           </>

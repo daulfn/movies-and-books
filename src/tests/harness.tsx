@@ -111,6 +111,9 @@ export const app = {
   get checks() {
     return running.checks;
   },
+  get myList() {
+    return running.myList;
+  },
   async stop() {
     await running.stop();
   },
@@ -140,7 +143,7 @@ export async function givenMatched(entry: Entry, item: Partial<NewItem> = {}, li
   const { kind = "movie", id: tmdbId, title } = entry;
   if (!tmdb.entries.includes(entry)) tmdb.entries.push(entry);
   const id = given({ title, recommender: "Anna", ...item }, list);
-  const outcome = await running.checks.pick(id, { kind, id: tmdbId }, { confirmed: ["duplicate"] }, {});
+  const outcome = await running.checks.pick(id, { kind, id: tmdbId }, { confirmed: ["duplicate"], replaceYear: false }, {});
   if (outcome.result !== "saved") throw new Error(`Couldn't match ${title}: ${outcome.result}`);
   tmdb.asked = [];
   return id;

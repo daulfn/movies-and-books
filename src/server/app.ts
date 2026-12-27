@@ -169,10 +169,16 @@ function handle({ myList, checks, claude }: Program, request: string, body: Reco
   const id = Number(idText);
   const from = (): From => ({ tab, version: number(body.version) });
   switch (action ? `${method} ${action}` : method) {
-    case "PATCH":
+    case "PATCH": {
+      const [field, value] = editedField(body);
+      if (field === "year" && body.partOf === undefined) {
+        const picked = body.match === undefined ? undefined : match(body.match);
+        return checks.changeYear(id, { text: value, isSuggested: false }, confirmed(body), from(), picked);
+      }
       return startCheck(myList.edit(
-        id, ...editedField(body), confirmed(body), { ...from(), isClosing: body.isClosing === true }, partOf(body),
+        id, field, value, confirmed(body), { ...from(), isClosing: body.isClosing === true }, partOf(body),
       ));
+    }
     case "DELETE":
       return myList.delete(id, from());
     case "POST done":

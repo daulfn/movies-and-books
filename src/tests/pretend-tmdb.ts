@@ -100,6 +100,16 @@ export class PretendTmdb {
         .map(summary);
       return Response.json({ results: [...results, { id: 1, media_type: "person", name: what }] });
     }
+    const [, only] = /^\/3\/search\/(movie|tv)$/.exec(pathname) ?? [];
+    if (only) {
+      // Like the real one, it doesn't say what kind each is.
+      const year = Number(searchParams.get(only === "movie" ? "primary_release_year" : "first_air_date_year"));
+      const results = this.entries
+        .filter((entry) => (entry.kind ?? "movie") === only && entry.year === year && isFoundBy(entry, what))
+        .slice(0, 20)
+        .map((entry) => ({ ...summary(entry), media_type: undefined }));
+      return Response.json({ results });
+    }
     const entry = this.entries.find(({ kind = "movie", id }) => what === `${kind}/${id}`);
     if (!entry) return new Response("{}", { status: 404 });
     return Response.json({

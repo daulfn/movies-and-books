@@ -58,9 +58,8 @@ test("WATCH-3: Refresh", async () => {
 // Covers REQ-WATCH-4
 test("Refresh also updates the year and genre from TMDB, but what I typed stays", async () => {
   await matchedOn("2026-12-11", HEAT);
-  await givenMatched(BUDAPEST);
+  await givenMatched(BUDAPEST, { year: "2015" });
   await openTab();
-  await edit(BUDAPEST.title, "Year", "2015");
   await edit(BUDAPEST.title, "Genre", "Adventure");
   await waitFor(() => expect(card(BUDAPEST.title)).toContain("Adventure (added by me)"));
   tmdb.entries = [{ ...HEAT, year: 1996, genres: ["Crime"] }, { ...BUDAPEST, year: 2016, genres: ["Drama"] }];
@@ -239,9 +238,8 @@ test.each([
 });
 
 test("if only the year or the genre is from TMDB, each says where it came from", async () => {
-  await givenMatched(HEAT);
+  await givenMatched(HEAT, { year: "1996" });
   await openTab();
-  await edit("Heat", "Year", "1996");
   await waitFor(() => expect(card("Heat")).toContain("1996 (added by me)"));
   expect(card("Heat")).toContain("Crime, Drama, Thriller (from TMDB)");
 });
